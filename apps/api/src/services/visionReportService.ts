@@ -330,41 +330,59 @@ export class VisionReportService {
     userNote: string | undefined,
     location: Awaited<ReturnType<typeof enrichKolkataLocation>>,
   ): Promise<AiAnalysisResult> {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.config.geminiModel)}:generateContent?key=${encodeURIComponent(this.config.geminiApiKey!)}`;
-
     const contextPrompt = `Resolved site premises/landmark: ${location.landmark}. Full address: ${location.addressText ?? location.locality}. KMC Ward ${location.wardNumber}, Borough ${location.boroughRoman}.${userNote ? ` Citizen note: ${userNote}` : ''}`;
 
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: contextPrompt },
-              { inlineData: { mimeType, data: cleanBase64 } },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-        },
-      }),
-    });
+    const candidateModels = Array.from(
+      new Set([
+        this.config.geminiModel,
+        'gemini-3.5-flash-lite',
+        'gemini-flash-lite-latest',
+        'gemini-3.1-flash-lite',
+      ]),
+    );
 
-    if (!resp.ok) {
-      throw new Error(`Gemini API returned ${resp.status}: ${await resp.text()}`);
+    let lastError: unknown;
+    for (const model of candidateModels) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(this.config.geminiApiKey!)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: contextPrompt },
+                { inlineData: { mimeType, data: cleanBase64 } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+          },
+        }),
+      });
+
+      if (resp.ok) {
+        const body = (await resp.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+        const parsed = JSON.parse(rawText) as RawAiPayload;
+        return normalizeAiOutput(parsed, 'gemini', location, false);
+      }
+
+      const errText = await resp.text();
+      lastError = new Error(`Gemini (${model}) returned ${resp.status}: ${errText}`);
+      // Retry next candidate model on transient overload / deprecation
+      if (resp.status !== 503 && resp.status !== 429 && resp.status !== 404) {
+        throw lastError;
+      }
     }
 
-    const body = (await resp.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-    const parsed = JSON.parse(rawText) as RawAiPayload;
-    return normalizeAiOutput(parsed, 'gemini', location, false);
+    throw lastError ?? new Error('All Gemini vision models failed');
   }
 
   private async analyzeWithOpenAI(
