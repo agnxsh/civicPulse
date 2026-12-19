@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: civicpulse-kolkata-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: HOST
+        value: 0.0.0.0
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CIVIC_SUBMISSION_MODE
+        value: dry_run
+      - key: OTP_DELIVERY_MODE
+        value: console
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        value: "CivicPulse Kolkata <reports@torsionlabs.in>"
+      - key: SMTP_FALLBACK_OVERRIDE_TO
+        sync: false

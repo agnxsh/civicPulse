@@ -1,0 +1,10 @@
+{
+  "name": "CivicPulse Kolkata",
+  "short_name": "CivicPulse",
+  "description": "Snap civic issues in Kolkata, auto-generate KMC reports, and submit via portal or email fallback.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050507",
+  "theme_color": "#050507",
+  "icons": []
+}

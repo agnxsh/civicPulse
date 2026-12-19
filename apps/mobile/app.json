@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "CivicPulse Kolkata",
+    "slug": "civicpulse-kolkata",
+    "scheme": "civicpulse",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.civicpulse.kolkata",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "CivicPulse needs camera access to photograph civic issues in Kolkata and auto-generate KMC grievance reports.",
+        "NSLocationWhenInUseUsageDescription": "CivicPulse uses your location to detect your Kolkata KMC Ward and Borough automatically.",
+        "NSPhotoLibraryUsageDescription": "CivicPulse lets you attach an existing photo of a civic issue."
+      }
+    },
+    "android": {
+      "package": "com.civicpulse.kolkata",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow CivicPulse Kolkata to access your camera to capture civic issues."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow CivicPulse Kolkata to detect your KMC Ward and landmark."
+        }
+      ],
+      "expo-apple-authentication",
+      "expo-secure-store"
+    ]
+  }
+}

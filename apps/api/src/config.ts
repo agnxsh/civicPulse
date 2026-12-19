@@ -1,0 +1,92 @@
+import 'dotenv/config';
+
+export type AiProvider = 'gemini' | 'openai' | 'heuristic';
+export type SubmissionMode = 'portal_api' | 'playwright' | 'email_only' | 'dry_run';
+export type OtpDeliveryMode = 'console' | 'smtp' | 'twilio';
+
+export interface AppConfig {
+  port: number;
+  host: string;
+  nodeEnv: string;
+  jwtSecret: string;
+  corsOrigins: string[];
+  dataDir: string;
+  aiProvider: AiProvider;
+  geminiApiKey?: string;
+  geminiModel: string;
+  openaiApiKey?: string;
+  openaiModel: string;
+  submissionMode: SubmissionMode;
+  kmcPortalUrl: string;
+  kmcPortalApiEndpoint?: string;
+  kmcPortalApiKey?: string;
+  smtp: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user?: string;
+    pass?: string;
+    from: string;
+    overrideTo?: string;
+  };
+  otpDeliveryMode: OtpDeliveryMode;
+  twilio: {
+    accountSid?: string;
+    authToken?: string;
+    fromNumber?: string;
+  };
+  googleClientIds: string[];
+  appleClientIds: string[];
+}
+
+function splitCsv(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function loadConfig(): AppConfig {
+  const aiProvider = (process.env.AI_PROVIDER ?? 'gemini') as AiProvider;
+  const submissionMode = (process.env.CIVIC_SUBMISSION_MODE ?? 'dry_run') as SubmissionMode;
+  const otpDeliveryMode = (process.env.OTP_DELIVERY_MODE ?? 'console') as OtpDeliveryMode;
+
+  return {
+    port: Number(process.env.PORT ?? 4000),
+    host: process.env.HOST ?? '0.0.0.0',
+    nodeEnv: process.env.NODE_ENV ?? 'development',
+    jwtSecret: process.env.JWT_SECRET ?? 'dev-insecure-civicpulse-secret-change-me',
+    corsOrigins: splitCsv(process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://localhost:8081'),
+    dataDir: process.env.DATA_DIR ?? './data',
+    aiProvider,
+    geminiApiKey: process.env.GEMINI_API_KEY || undefined,
+    geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.0-flash',
+    openaiApiKey: process.env.OPENAI_API_KEY || undefined,
+    openaiModel: process.env.OPENAI_MODEL ?? 'gpt-4o-mini',
+    submissionMode,
+    kmcPortalUrl:
+      process.env.KMC_PORTAL_URL ?? 'https://www.kmcgov.in/KMCPortal/jsp/GrievanceEntry.jsp',
+    kmcPortalApiEndpoint: process.env.KMC_PORTAL_API_ENDPOINT || undefined,
+    kmcPortalApiKey: process.env.KMC_PORTAL_API_KEY || undefined,
+    smtp: {
+      host: process.env.SMTP_HOST ?? 'localhost',
+      port: Number(process.env.SMTP_PORT ?? 1025),
+      secure: process.env.SMTP_SECURE === 'true',
+      user: process.env.SMTP_USER || undefined,
+      pass: process.env.SMTP_PASS || undefined,
+      from: process.env.SMTP_FROM ?? 'CivicPulse Kolkata <reports@civicpulse.local>',
+      overrideTo: process.env.SMTP_FALLBACK_OVERRIDE_TO || undefined,
+    },
+    otpDeliveryMode,
+    twilio: {
+      accountSid: process.env.TWILIO_ACCOUNT_SID || undefined,
+      authToken: process.env.TWILIO_AUTH_TOKEN || undefined,
+      fromNumber: process.env.TWILIO_FROM_NUMBER || undefined,
+    },
+    googleClientIds: splitCsv(process.env.GOOGLE_CLIENT_IDS),
+    appleClientIds: splitCsv(
+      process.env.APPLE_CLIENT_IDS ?? 'com.civicpulse.kolkata,com.civicpulse.kolkata.web',
+    ),
+  };
+}

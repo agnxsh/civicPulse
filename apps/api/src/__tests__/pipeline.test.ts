@@ -1,0 +1,191 @@
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  buildFormalGrievanceEmail,
+  estimateKolkataWardFromCoords,
+  findBoroughByWard,
+  resolveAuthorityEmails,
+} from '@civicpulse/shared';
+import { buildApp } from '../app.js';
+import { lookupExactKmcWard } from '../services/kmcWardLookup.js';
+
+const SAMPLE_IMAGE_BASE64 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+describe('Kolkata Civic Directory & Formatters', () => {
+  it('maps every KMC ward 1..144 to a valid Borough I..XVI', () => {
+    for (let ward = 1; ward <= 144; ward += 1) {
+      const borough = findBoroughByWard(ward);
+      expect(borough.wards).toContain(ward);
+      expect(borough.civilEngineerEmail).toMatch(/^eec_br[ivx]+@kmcgov\.in$/);
+    }
+  });
+
+  it('estimates Ward 63 / Borough VII near Park Street', () => {
+    const est = estimateKolkataWardFromCoords(22.5513, 88.3526);
+    expect(est.wardNumber).toBe(63);
+    expect(est.borough.roman).toBe('VII');
+  });
+
+  it('resolves exact KMC ward polygons for Kolkata coordinates', () => {
+    // Park Street / Camac Street -> Ward 63, Borough VII
+    const parkStreet = lookupExactKmcWard(22.5513, 88.3526);
+    expect(parkStreet.source).toBe('polygon');
+    expect(parkStreet.withinKmcLimits).toBe(true);
+    expect(parkStreet.wardNumber).toBe(63);
+    expect(parkStreet.borough.roman).toBe('VII');
+
+    // Gariahat / Ballygunge -> Ward 68, Borough VIII
+    const gariahat = lookupExactKmcWard(22.5218, 88.3665);
+    expect(gariahat.source).toBe('polygon');
+    expect(gariahat.withinKmcLimits).toBe(true);
+    expect(gariahat.wardNumber).toBe(68);
+    expect(gariahat.borough.roman).toBe('VIII');
+  });
+
+  it('routes Building complaints to dg_bldg@kmcgov.in + borough building engineer', () => {
+    const emails = resolveAuthorityEmails('BUILDING', 68);
+    expect(emails).toContain('mc@kmcgov.in');
+    expect(emails).toContain('dg_bldg@kmcgov.in');
+    expect(emails).toContain('ee_bldg_8@kmcgov.in');
+  });
+});
+
+describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
+  it('supports guest alias login, photo report generation, and dry-run grievance submission', async () => {
+    const tmpDir = path.join(os.tmpdir(), `civicpulse-test-${Date.now()}`);
+    const app = await buildApp({
+      nodeEnv: 'test',
+      dataDir: tmpDir,
+      aiProvider: 'heuristic',
+      submissionMode: 'dry_run',
+    });
+
+    // 1. Guest login with fictitious name
+    const guestResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/guest',
+      payload: { fictitiousName: 'Anirban Chatterjee' },
+    });
+    expect(guestResp.statusCode).toBe(201);
+    const guestSession = guestResp.json();
+    expect(guestSession.user.displayName).toBe('Anirban Chatterjee');
+    expect(guestSession.user.isFictitiousName).toBe(true);
+
+    // 2. Analyze captured photo
+    const analyzeResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/analyze',
+      payload: {
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+        location: { latitude: 22.5218, longitude: 88.3665 },
+        userNote: 'Overflowing garbage bin near Gariahat market',
+      },
+    });
+    expect(analyzeResp.statusCode).toBe(200);
+    const analysis = analyzeResp.json();
+    expect(analysis.departmentCode).toBe('SWM');
+    expect(analysis.suggestedLocation.wardNumber).toBe(68);
+
+    // 3. Submit grievance
+    const submitResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/grievances',
+      headers: { Authorization: `Bearer ${guestSession.token}` },
+      payload: {
+        title: analysis.title,
+        description: analysis.summary,
+        departmentCode: analysis.departmentCode,
+        complaintSubcategory: analysis.complaintSubcategory,
+        severity: analysis.severity,
+        location: analysis.suggestedLocation,
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+      },
+    });
+    expect(submitResp.statusCode).toBe(201);
+    const grievance = submitResp.json();
+    expect(grievance.trackingNumber).toMatch(/^KOL-\d{4}-[A-F0-9]{6}$/);
+    expect(grievance.kmcPayload.wardNo).toBe(68);
+    expect(grievance.kmcPayload.complainantName).toBe('Anirban Chatterjee');
+    expect(grievance.status).toBe('simulated_dry_run');
+
+    // 4. Verify formal email formatter produces valid KMC email
+    const email = buildFormalGrievanceEmail(
+      grievance.trackingNumber,
+      grievance.kmcPayload,
+      grievance.title,
+      grievance.severity,
+      true,
+    );
+    expect(email.to).toContain('mc@kmcgov.in');
+    expect(email.to).toContain('eec_brviii@kmcgov.in');
+
+    await app.close();
+  });
+
+  it('supports 6-digit OTP request & verification', async () => {
+    const tmpDir = path.join(os.tmpdir(), `civicpulse-otp-${Date.now()}`);
+    const app = await buildApp({
+      nodeEnv: 'test',
+      dataDir: tmpDir,
+      otpDeliveryMode: 'console',
+    });
+
+    const reqResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/otp/request',
+      payload: { channel: 'phone', destination: '+919830011223' },
+    });
+    expect(reqResp.statusCode).toBe(200);
+    const { devOtp } = reqResp.json();
+    expect(devOtp).toMatch(/^\d{6}$/);
+
+    const verifyResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/otp/verify',
+      payload: {
+        channel: 'phone',
+        destination: '+919830011223',
+        code: devOtp,
+        displayName: 'Agnish Ghosh',
+      },
+    });
+    expect(verifyResp.statusCode).toBe(200);
+    const session = verifyResp.json();
+    expect(session.user.provider).toBe('otp');
+    expect(session.user.displayName).toBe('Agnish Ghosh');
+
+    await app.close();
+  });
+
+  it('notifies user that everything looks fine when no problem is detected', async () => {
+    const tmpDir = path.join(os.tmpdir(), `civicpulse-noproblem-${Date.now()}`);
+    const app = await buildApp({
+      nodeEnv: 'test',
+      dataDir: tmpDir,
+      aiProvider: 'heuristic',
+      submissionMode: 'dry_run',
+    });
+
+    const resp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/analyze',
+      payload: {
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+      },
+    });
+    expect(resp.statusCode).toBe(200);
+    const body = resp.json();
+    expect(body.problemDetected).toBe(false);
+    expect(body.noProblemMessage).toMatch(/everything looks fine/i);
+    expect(body.title).toBe('');
+    expect(body.suggestedLocation.wardNumber).toBe(63);
+
+    await app.close();
+  });
+});

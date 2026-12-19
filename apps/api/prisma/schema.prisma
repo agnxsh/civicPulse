@@ -1,0 +1,50 @@
+// Production PostgreSQL schema (optional upgrade from local JSON store)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String      @id @default(cuid())
+  provider         String      // guest | otp | google | apple
+  providerSubject  String?     @unique
+  displayName      String
+  isFictitiousName Boolean     @default(false)
+  email            String?
+  phone            String?
+  avatarUrl        String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  grievances       Grievance[]
+}
+
+model Grievance {
+  id                   String   @id @default(cuid())
+  trackingNumber       String   @unique
+  status               String
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id])
+  reporterDisplayName  String
+  reporterAuthProvider String
+  isFictitiousReporter Boolean  @default(false)
+  title                String
+  description          String
+  departmentCode       String
+  complaintSubcategory String
+  severity             String
+  latitude             Float
+  longitude            Float
+  wardNumber           Int
+  boroughRoman         String
+  landmark             String?
+  kmcPayloadJson       Json
+  attemptsJson         Json
+  authorityEmails      String[]
+  whatsappDeepLink     String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}

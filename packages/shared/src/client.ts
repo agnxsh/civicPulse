@@ -1,0 +1,155 @@
+import type {
+  AiAnalysisResult,
+  AnalyzePhotoRequest,
+  AppleAuthRequest,
+  AuthSession,
+  CreateGrievanceRequest,
+  GoogleAuthRequest,
+  GrievanceRecord,
+  GuestAuthRequest,
+  OtpRequest,
+  OtpVerify,
+  UserProfile,
+} from './types.js';
+
+export interface CivicPulseClientOptions {
+  baseUrl: string;
+  getToken?: () => string | null | undefined | Promise<string | null | undefined>;
+}
+
+export class CivicPulseApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = 'CivicPulseApiError';
+  }
+}
+
+export class CivicPulseClient {
+  private readonly baseUrl: string;
+  private readonly getToken?: CivicPulseClientOptions['getToken'];
+
+  constructor(options: CivicPulseClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.getToken = options.getToken;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const token = await this.getToken?.();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      ...init,
+      headers,
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const errorText =
+        data && typeof data === 'object' && 'error' in data
+          ? String((data as { error?: unknown }).error)
+          : '';
+      const msg = errorText || `Request failed with status ${response.status}`;
+      throw new CivicPulseApiError(response.status, msg, data);
+    }
+
+    return data as T;
+  }
+
+  // --- Auth ---
+
+  authAsGuest(input: GuestAuthRequest): Promise<AuthSession> {
+    return this.request<AuthSession>('/api/v1/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  requestOtp(input: OtpRequest): Promise<{ sent: boolean; expiresInSeconds: number; devOtp?: string }> {
+    return this.request('/api/v1/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  verifyOtp(input: OtpVerify): Promise<AuthSession> {
+    return this.request<AuthSession>('/api/v1/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  authWithGoogle(input: GoogleAuthRequest): Promise<AuthSession> {
+    return this.request<AuthSession>('/api/v1/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  authWithApple(input: AppleAuthRequest): Promise<AuthSession> {
+    return this.request<AuthSession>('/api/v1/auth/apple', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getMe(): Promise<{ user: UserProfile }> {
+    return this.request('/api/v1/auth/me', { method: 'GET' });
+  }
+
+  // --- Vision AI Report Generation ---
+
+  analyzePhoto(input: AnalyzePhotoRequest): Promise<AiAnalysisResult> {
+    return this.request<AiAnalysisResult>('/api/v1/reports/analyze', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // --- Kolkata Location & Exact KMC Ward Resolution ---
+
+  resolveLocation(input: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number;
+  }): Promise<import('./types.js').GeoLocation> {
+    return this.request('/api/v1/location/resolve', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  searchLocation(query: string): Promise<{ results: Array<import('./types.js').GeoLocation> }> {
+    return this.request(`/api/v1/location/search?q=${encodeURIComponent(query)}`, {
+      method: 'GET',
+    });
+  }
+
+  // --- Grievances ---
+
+  submitGrievance(input: CreateGrievanceRequest): Promise<GrievanceRecord> {
+    return this.request<GrievanceRecord>('/api/v1/grievances', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listMyGrievances(): Promise<{ items: GrievanceRecord[] }> {
+    return this.request('/api/v1/grievances', { method: 'GET' });
+  }
+
+  getGrievance(id: string): Promise<GrievanceRecord> {
+    return this.request<GrievanceRecord>(`/api/v1/grievances/${encodeURIComponent(id)}`, {
+      method: 'GET',
+    });
+  }
+}
