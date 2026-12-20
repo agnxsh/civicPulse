@@ -11,6 +11,8 @@ import type {
   GuestAuthRequest,
   OtpRequest,
   OtpVerify,
+  PublicFeedItem,
+  ResolutionStatus,
   UserProfile,
 } from './types.js';
 
@@ -161,6 +163,32 @@ export class CivicPulseClient {
   getGrievance(id: string): Promise<GrievanceRecord> {
     return this.request<GrievanceRecord>(`/api/v1/grievances/${encodeURIComponent(id)}`, {
       method: 'GET',
+    });
+  }
+
+  listPublicFeed(opts?: {
+    limit?: number;
+    filter?: 'all' | 'unresolved' | 'resolved';
+  }): Promise<{
+    items: PublicFeedItem[];
+    total: number;
+    resolvedCount: number;
+    unresolvedCount: number;
+  }> {
+    const params = new URLSearchParams();
+    if (opts?.limit) params.set('limit', String(opts.limit));
+    if (opts?.filter && opts.filter !== 'all') params.set('filter', opts.filter);
+    const qs = params.toString();
+    return this.request(`/api/v1/feed${qs ? `?${qs}` : ''}`, { method: 'GET' });
+  }
+
+  updateResolutionStatus(
+    id: string,
+    resolutionStatus: ResolutionStatus,
+  ): Promise<{ item: PublicFeedItem }> {
+    return this.request(`/api/v1/grievances/${encodeURIComponent(id)}/resolution`, {
+      method: 'PATCH',
+      body: JSON.stringify({ resolutionStatus }),
     });
   }
 }

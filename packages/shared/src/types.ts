@@ -228,12 +228,22 @@ export const GrievanceStatusSchema = z.enum([
 ]);
 export type GrievanceStatus = z.infer<typeof GrievanceStatusSchema>;
 
+export const ResolutionStatusSchema = z.enum(['unresolved', 'in_progress', 'resolved']);
+export type ResolutionStatus = z.infer<typeof ResolutionStatusSchema>;
+
+export const UpdateResolutionRequestSchema = z.object({
+  resolutionStatus: ResolutionStatusSchema,
+});
+export type UpdateResolutionRequest = z.infer<typeof UpdateResolutionRequestSchema>;
+
 export const GrievanceRecordSchema = z.object({
   id: z.string(),
   trackingNumber: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
   status: GrievanceStatusSchema,
+  resolutionStatus: ResolutionStatusSchema.optional(),
+  resolvedAt: z.string().optional(),
   userId: z.string(),
   reporterDisplayName: z.string(),
   reporterAuthProvider: AuthProviderSchema,
@@ -257,3 +267,29 @@ export const GrievanceRecordSchema = z.object({
   attempts: z.array(SubmissionAttemptSchema),
 });
 export type GrievanceRecord = z.infer<typeof GrievanceRecordSchema>;
+
+export const PublicFeedItemSchema = z.object({
+  id: z.string(),
+  trackingNumber: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  status: GrievanceStatusSchema,
+  resolutionStatus: ResolutionStatusSchema,
+  resolvedAt: z.string().optional(),
+  reporterDisplayName: z.string(),
+  isFictitiousReporter: z.boolean(),
+  title: z.string(),
+  description: z.string(),
+  departmentCode: KmcDepartmentCodeSchema,
+  departmentName: z.string(),
+  complaintSubcategory: z.string(),
+  severity: SeveritySchema,
+  location: GeoLocationSchema,
+  jurisdictionCode: CivicJurisdictionCodeSchema.optional(),
+  jurisdictionName: z.string().optional(),
+  officialPortalUrl: z.string().url().optional(),
+  photoUrl: z.string().url().optional(),
+  imagePreviewDataUrl: z.string().optional(),
+  whatsappDeepLink: z.string().url(),
+});
+export type PublicFeedItem = z.infer<typeof PublicFeedItemSchema>;

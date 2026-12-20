@@ -1,11 +1,46 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { CreateGrievanceRequestSchema } from '@civicpulse/shared';
+import {
+  CIVIC_JURISDICTIONS,
+  CreateGrievanceRequestSchema,
+  UpdateResolutionRequestSchema,
+  type GrievanceRecord,
+  type PublicFeedItem,
+} from '@civicpulse/shared';
 import type { AppConfig } from '../config.js';
 import type { AuthService } from '../services/authService.js';
 import type { GrievanceSubmissionPipeline } from '../services/submission/submissionPipeline.js';
 import type { JsonStore } from '../store/jsonStore.js';
+
+function toPublicFeedItem(record: GrievanceRecord): PublicFeedItem {
+  const jCode = record.jurisdictionCode ?? record.location.jurisdictionCode ?? 'KMC';
+  const jInfo = CIVIC_JURISDICTIONS[jCode];
+  return {
+    id: record.id,
+    trackingNumber: record.trackingNumber,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    status: record.status,
+    resolutionStatus: record.resolutionStatus ?? 'unresolved',
+    resolvedAt: record.resolvedAt,
+    reporterDisplayName: record.reporterDisplayName,
+    isFictitiousReporter: record.isFictitiousReporter,
+    title: record.title,
+    description: record.description,
+    departmentCode: record.departmentCode,
+    departmentName: record.kmcPayload.departmentName,
+    complaintSubcategory: record.complaintSubcategory,
+    severity: record.severity,
+    location: record.location,
+    jurisdictionCode: jCode,
+    jurisdictionName: record.jurisdictionName ?? jInfo.name,
+    officialPortalUrl: record.officialPortalUrl ?? jInfo.portalUrl,
+    photoUrl: record.photoUrl,
+    imagePreviewDataUrl: record.imagePreviewDataUrl,
+    whatsappDeepLink: record.whatsappDeepLink,
+  };
+}
 
 export async function registerGrievanceRoutes(
   app: FastifyInstance,
@@ -48,6 +83,47 @@ export async function registerGrievanceRoutes(
     }
 
     return reply.status(201).send(record);
+  });
+
+  app.get('/api/v1/feed', async (request, reply) => {
+    const query = (request.query ?? {}) as { limit?: string; filter?: string };
+    const limit = Math.max(1, Math.min(100, Number.parseInt(query.limit ?? '50', 10) || 50));
+    const filter = query.filter === 'resolved' || query.filter === 'unresolved' ? query.filter : 'all';
+
+    const all = await store.listAllGrievances(200);
+    const feedAll = all.map(toPublicFeedItem);
+    const resolvedCount = feedAll.filter((item) => item.resolutionStatus === 'resolved').length;
+    const unresolvedCount = feedAll.length - resolvedCount;
+
+    const filtered =
+      filter === 'resolved'
+        ? feedAll.filter((item) => item.resolutionStatus === 'resolved')
+        : filter === 'unresolved'
+          ? feedAll.filter((item) => item.resolutionStatus !== 'resolved')
+          : feedAll;
+
+    return reply.send({
+      items: filtered.slice(0, limit),
+      total: feedAll.length,
+      resolvedCount,
+      unresolvedCount,
+    });
+  });
+
+  app.patch('/api/v1/grievances/:id/resolution', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const parsed = UpdateResolutionRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Invalid resolution status payload',
+        issues: parsed.error.issues,
+      });
+    }
+    const updated = await store.updateGrievanceResolution(id, parsed.data.resolutionStatus);
+    if (!updated) {
+      return reply.status(404).send({ error: 'Report not found' });
+    }
+    return reply.send({ item: toPublicFeedItem(updated) });
   });
 
   app.get('/api/v1/grievances', async (request, reply) => {

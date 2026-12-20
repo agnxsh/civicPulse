@@ -161,7 +161,28 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
     expect(photoResp.statusCode).toBe(200);
     expect(photoResp.headers['content-type']).toBe('image/png');
 
-    // 3c. Verify runtime OAuth providers endpoint
+    // 3c. Verify public feed returns the submitted grievance & supports resolution updates
+    const feedResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/feed',
+    });
+    expect(feedResp.statusCode).toBe(200);
+    const feedBody = feedResp.json();
+    expect(feedBody.total).toBe(1);
+    expect(feedBody.unresolvedCount).toBe(1);
+    expect(feedBody.items[0].id).toBe(grievance.id);
+    expect(feedBody.items[0].resolutionStatus).toBe('unresolved');
+
+    const resolveResp = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/grievances/${grievance.id}/resolution`,
+      payload: { resolutionStatus: 'resolved' },
+    });
+    expect(resolveResp.statusCode).toBe(200);
+    expect(resolveResp.json().item.resolutionStatus).toBe('resolved');
+    expect(resolveResp.json().item.resolvedAt).toBeTruthy();
+
+    // 3d. Verify runtime OAuth providers endpoint
     const providersResp = await app.inject({
       method: 'GET',
       url: '/api/v1/auth/providers',

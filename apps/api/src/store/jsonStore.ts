@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { GrievanceRecord, UserProfile } from '@civicpulse/shared';
+import type { GrievanceRecord, ResolutionStatus, UserProfile } from '@civicpulse/shared';
 
 export interface OtpChallengeRecord {
   channel: 'phone' | 'email';
@@ -108,6 +108,26 @@ export class JsonStore {
   async listGrievancesByUser(userId: string): Promise<GrievanceRecord[]> {
     await this.ensureLoaded();
     return this.state.grievances.filter((g) => g.userId === userId);
+  }
+
+  async listAllGrievances(limit = 50): Promise<GrievanceRecord[]> {
+    await this.ensureLoaded();
+    return this.state.grievances.slice(0, Math.max(1, Math.min(200, limit)));
+  }
+
+  async updateGrievanceResolution(
+    id: string,
+    resolutionStatus: ResolutionStatus,
+  ): Promise<GrievanceRecord | null> {
+    await this.ensureLoaded();
+    const record = this.state.grievances.find((g) => g.id === id);
+    if (!record) return null;
+    const now = new Date().toISOString();
+    record.resolutionStatus = resolutionStatus;
+    record.resolvedAt = resolutionStatus === 'resolved' ? now : undefined;
+    record.updatedAt = now;
+    await this.persist();
+    return record;
   }
 
   async getGrievanceById(id: string): Promise<GrievanceRecord | null> {

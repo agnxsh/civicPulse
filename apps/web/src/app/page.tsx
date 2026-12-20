@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import type { AuthSession, GrievanceRecord } from '@civicpulse/shared';
-import { Camera, Clock, LogOut, User } from 'lucide-react';
+import { Camera, Clock, LogOut, Newspaper, User } from 'lucide-react';
 import { AuthModal } from '@/components/AuthModal';
 import { GrievanceWorkflow } from '@/components/GrievanceWorkflow';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
+import { PublicFeed } from '@/components/PublicFeed';
 import { ReportHistory } from '@/components/ReportHistory';
 import { ThemeToggle } from '@/components/ThemeProvider';
 import { apiClient, getStoredSession, saveStoredSession } from '@/lib/api';
@@ -13,8 +14,9 @@ import { apiClient, getStoredSession, saveStoredSession } from '@/lib/api';
 export default function HomePage() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'report' | 'history'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'feed' | 'history'>('report');
   const [history, setHistory] = useState<GrievanceRecord[]>([]);
+  const [feedRefreshSignal, setFeedRefreshSignal] = useState(0);
 
   useEffect(() => {
     const stored = getStoredSession();
@@ -103,30 +105,44 @@ export default function HomePage() {
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
         <InstallAppBanner />
 
-        <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-800 dark:bg-zinc-900/90">
+        <div className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-800 dark:bg-zinc-900/90">
           <button
             type="button"
             onClick={() => setActiveTab('report')}
-            className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${
+            className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition sm:text-sm ${
               activeTab === 'report'
                 ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
-            <Camera className="h-4 w-4" />
+            <Camera className="h-4 w-4 shrink-0" />
             Report
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('feed')}
+            className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition sm:text-sm ${
+              activeTab === 'feed'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+            }`}
+          >
+            <Newspaper className="h-4 w-4 shrink-0" />
+            Feed
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('history')}
-            className={`flex min-h-[42px] items-center justify-center gap-2 rounded-xl text-sm font-bold transition ${
+            className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition sm:text-sm ${
               activeTab === 'history'
                 ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
-            <Clock className="h-4 w-4" />
-            My Reports{history.length > 0 ? ` (${history.length})` : ''}
+            <Clock className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              My Reports{history.length > 0 ? ` (${history.length})` : ''}
+            </span>
           </button>
         </div>
 
@@ -134,8 +150,13 @@ export default function HomePage() {
           <GrievanceWorkflow
             session={session}
             onRequireAuth={() => setAuthModalOpen(true)}
-            onSubmitted={(record) => setHistory((prev) => [record, ...prev])}
+            onSubmitted={(record) => {
+              setHistory((prev) => [record, ...prev]);
+              setFeedRefreshSignal((n) => n + 1);
+            }}
           />
+        ) : activeTab === 'feed' ? (
+          <PublicFeed refreshSignal={feedRefreshSignal} />
         ) : (
           <ReportHistory items={history} />
         )}
