@@ -105,7 +105,189 @@ export async function generateCivicPulseBanner(
 
   const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
-  // 1. Obsidian background + subtle amber cypherpunk grid
+  if (format === 'story') {
+    // True full-bleed 9:16 vertical mobile Instagram Story (1080 x 1920)
+    // with safe-area Cypherpunk HUD overlays so the photo fills the mobile story loader edge-to-edge.
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, width, height);
+
+    try {
+      const img = await loadImage(imageSource);
+      const scale = Math.max(width / img.width, height / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const drawX = (width - drawW) / 2;
+      const drawY = (height - drawH) / 2;
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    } catch {
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = `700 26px ${MONO}`;
+      ctx.fillText('EVIDENCE IMAGE ATTACHED', 80, height / 2);
+    }
+
+    // Subtle top & bottom dark vignettes so overlays stay legible without hiding the photo
+    const topGrad = ctx.createLinearGradient(0, 0, 0, 420);
+    topGrad.addColorStop(0, 'rgba(5, 5, 7, 0.88)');
+    topGrad.addColorStop(0.65, 'rgba(5, 5, 7, 0.45)');
+    topGrad.addColorStop(1, 'rgba(5, 5, 7, 0)');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, width, 420);
+
+    const botGrad = ctx.createLinearGradient(0, height - 720, 0, height);
+    botGrad.addColorStop(0, 'rgba(5, 5, 7, 0)');
+    botGrad.addColorStop(0.35, 'rgba(5, 5, 7, 0.62)');
+    botGrad.addColorStop(1, 'rgba(5, 5, 7, 0.94)');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, height - 720, width, 720);
+
+    // Instagram Story / vertical mobile Story safe-zone Cypherpunk corner brackets
+    const padX = 44;
+    const safeTop = 164;
+    const safeBottom = 188;
+    const drawCorner = (x: number, y: number, dx: number, dy: number, color: string) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x, y + dy * 40);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x + dx * 40, y);
+      ctx.stroke();
+    };
+    drawCorner(padX, safeTop, 1, 1, '#ef4444');
+    drawCorner(width - padX, safeTop, -1, 1, '#ef4444');
+    drawCorner(padX, height - safeBottom, 1, -1, '#f59e0b');
+    drawCorner(width - padX, height - safeBottom, -1, -1, '#f59e0b');
+
+    const innerX = padX + 16;
+    const innerW = width - innerX * 2;
+
+    // Top compact HUD header inside IG Story safe area
+    const headerY = safeTop + 16;
+    const headerH = 114;
+    ctx.fillStyle = 'rgba(7, 7, 11, 0.82)';
+    ctx.fillRect(innerX, headerY, innerW, headerH);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(innerX, headerY, innerW, headerH);
+
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(innerX + 22, headerY + 18, 166, 32);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 17px ${MONO}`;
+    ctx.fillText('● CIVIC ALERT', innerX + 36, headerY + 40);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 34px ${MONO}`;
+    ctx.fillText('CIVICPULSE', innerX + 22, headerY + 94);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText(' // KOLKATA', innerX + 246, headerY + 94);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = `800 20px ${MONO}`;
+    ctx.fillText(`WARD ${input.wardNumber} · ${borough.toUpperCase()}`, innerX + innerW - 22, headerY + 46);
+    ctx.fillStyle = '#e4e4e7';
+    ctx.font = `700 17px ${MONO}`;
+    ctx.fillText(
+      input.trackingNumber ? `REF: ${input.trackingNumber}` : 'CITIZEN SPOTLIGHT',
+      innerX + innerW - 22,
+      headerY + 86,
+    );
+    ctx.textAlign = 'left';
+
+    // Bottom compact telemetry card inside IG Story safe area
+    const footerStripH = 54;
+    const infoBodyH = 290;
+    const cardTotalH = infoBodyH + footerStripH;
+    const cardY = height - safeBottom - 16 - cardTotalH;
+
+    // Severity + Department stamp above card
+    const stampText = `${input.severity.toUpperCase()} // ${deptName.toUpperCase()}`;
+    ctx.font = `800 19px ${MONO}`;
+    const stampW = Math.min(innerW, ctx.measureText(stampText).width + 36);
+    ctx.fillStyle = input.severity === 'critical' || input.severity === 'high' ? '#dc2626' : '#f59e0b';
+    ctx.fillRect(innerX, cardY - 54, stampW, 42);
+    ctx.fillStyle = input.severity === 'critical' || input.severity === 'high' ? '#ffffff' : '#000000';
+    ctx.fillText(stampText, innerX + 18, cardY - 26);
+
+    // Telemetry card body
+    ctx.fillStyle = 'rgba(7, 7, 11, 0.88)';
+    ctx.fillRect(innerX, cardY, innerW, infoBodyH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(innerX, cardY, innerW, infoBodyH);
+
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(innerX, cardY, 8, infoBodyH);
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = `800 17px ${MONO}`;
+    ctx.fillText(input.trackingNumber ? 'REPORTED ISSUE' : 'SPOTTED CIVIC ISSUE', innerX + 28, cardY + 36);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 31px ${MONO}`;
+    const headlineLines = wrapLines(ctx, headline, innerW - 56, 2);
+    let cursorY = cardY + 80;
+    for (const line of headlineLines) {
+      ctx.fillText(line, innerX + 28, cursorY);
+      cursorY += 40;
+    }
+
+    const divY = cardY + 158;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(innerX + 28, divY);
+    ctx.lineTo(innerX + innerW - 28, divY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = `800 17px ${MONO}`;
+    ctx.fillText('APPROX LOCATION', innerX + 28, divY + 34);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 23px ${MONO}`;
+    const locLines = wrapLines(ctx, approxLocation, innerW - 56, 2);
+    let locY = divY + 70;
+    for (const line of locLines) {
+      ctx.fillText(line, innerX + 28, locY);
+      locY += 32;
+    }
+
+    // Integrated amber bottom branding strip
+    const stripY = cardY + infoBodyH;
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(innerX, stripY, innerW, footerStripH);
+
+    ctx.fillStyle = '#000000';
+    ctx.font = `800 20px ${MONO}`;
+    ctx.fillText('CIVICPULSE KOLKATA', innerX + 24, stripY + 34);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#000000';
+    ctx.font = `700 17px ${MONO}`;
+    ctx.fillText(
+      new Date(input.createdAt || Date.now()).toLocaleDateString('en-IN'),
+      innerX + innerW - 24,
+      stripY + 34,
+    );
+    ctx.textAlign = 'left';
+
+    const dataUrl = canvas.toDataURL('image/png');
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode banner PNG'))), 'image/png');
+    });
+    const slug = input.trackingNumber || `ward${input.wardNumber}`;
+    const file = new File([blob], `civicpulse-${slug}-story.png`, {
+      type: 'image/png',
+    });
+
+    return { dataUrl, blob, file, width, height, approxLocation };
+  }
+
+  // 1. Obsidian background + subtle amber cypherpunk grid (4:5 Feed / WhatsApp layout)
   ctx.fillStyle = '#050507';
   ctx.fillRect(0, 0, width, height);
 

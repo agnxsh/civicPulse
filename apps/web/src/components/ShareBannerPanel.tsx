@@ -75,13 +75,14 @@ export function ShareBannerPanel({
 
   const shareBannerTo = async (platform: 'whatsapp' | 'instagram') => {
     setStatusMsg(null);
-    const desiredFormat: BannerFormat = platform === 'instagram' ? format : 'feed';
+    const desiredFormat: BannerFormat =
+      platform === 'instagram' ? 'story' : expanded ? format : 'feed';
     setRendering(true);
     let activeBanner = banner;
     try {
-      if (!activeBanner || (platform === 'whatsapp' && format !== 'feed')) {
+      if (!activeBanner || format !== desiredFormat) {
         activeBanner = await generateCivicPulseBanner(data, imageSource, desiredFormat);
-        if (platform === 'whatsapp' && format !== 'feed') setFormat('feed');
+        if (format !== desiredFormat) setFormat(desiredFormat);
         setBanner(activeBanner);
       }
     } finally {
@@ -100,7 +101,7 @@ export function ShareBannerPanel({
         });
         setStatusMsg(
           platform === 'instagram'
-            ? 'Banner ready — select Instagram Story or Feed.'
+            ? '9:16 Story banner ready — select Instagram Story.'
             : 'Banner ready — select WhatsApp.',
         );
         return;
@@ -112,7 +113,7 @@ export function ShareBannerPanel({
     triggerDownload(activeBanner);
     setStatusMsg(
       platform === 'instagram'
-        ? 'Downloaded CivicPulse banner PNG. Open Instagram to post.'
+        ? 'Downloaded 9:16 CivicPulse Story PNG. Open Instagram Story to post.'
         : 'Downloaded CivicPulse banner PNG. Share it directly in WhatsApp.',
     );
   };
@@ -196,7 +197,9 @@ export function ShareBannerPanel({
               <img
                 src={banner.dataUrl}
                 alt="CivicPulse branded share banner"
-                className="max-h-[400px] w-auto border border-amber-500/50 object-contain"
+                className={`w-auto border border-amber-500/50 object-contain ${
+                  format === 'story' ? 'aspect-[9/16] max-h-[460px]' : 'aspect-[4/5] max-h-[400px]'
+                }`}
               />
             )}
           </div>
