@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import {
+  buildKmcMailtoLink,
   buildKmcPortalPayload,
   buildKmcWhatsAppLink,
+  buildKmcWhatsAppMessage,
   resolveAuthorityEmails,
   type CreateGrievanceRequest,
   type GrievanceRecord,
@@ -14,6 +18,11 @@ import { enrichKolkataLocation } from '../geocodingService.js';
 import { EmailFallbackAdapter } from './emailFallbackAdapter.js';
 import { KmcPortalAdapter } from './portalAdapter.js';
 
+function stripDataUrlPrefix(input: string): string {
+  const idx = input.indexOf('base64,');
+  return idx >= 0 ? input.slice(idx + 'base64,'.length) : input;
+}
+
 export class GrievanceSubmissionPipeline {
   private readonly portalAdapter: KmcPortalAdapter;
   private readonly emailAdapter: EmailFallbackAdapter;
@@ -23,11 +32,34 @@ export class GrievanceSubmissionPipeline {
     this.emailAdapter = new EmailFallbackAdapter(config);
   }
 
-  async submit(input: CreateGrievanceRequest, user: UserProfile): Promise<GrievanceRecord> {
+  private async persistEvidencePhoto(
+    id: string,
+    imageBase64: string,
+    mimeType: string,
+  ): Promise<void> {
+    const photosDir = path.resolve(this.config.dataDir, 'photos');
+    await fs.mkdir(photosDir, { recursive: true });
+    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const filePath = path.join(photosDir, `${id}.${ext}`);
+    const buffer = Buffer.from(stripDataUrlPrefix(imageBase64), 'base64');
+    await fs.writeFile(filePath, buffer);
+  }
+
+  async submit(
+    input: CreateGrievanceRequest,
+    user: UserProfile,
+    requestOrigin?: string,
+  ): Promise<GrievanceRecord> {
     const now = new Date().toISOString();
     const id = `grv_${crypto.randomUUID()}`;
     const shortCode = crypto.randomBytes(3).toString('hex').toUpperCase();
     const trackingNumber = `KOL-${new Date().getFullYear()}-${shortCode}`;
+
+    // Save photo to disk so WhatsApp / Email recipients get a real clickable HTTPS image link
+    await this.persistEvidencePhoto(id, input.imageBase64, input.mimeType).catch(() => {});
+
+    const origin = (requestOrigin || this.config.publicBaseUrl || '').replace(/\/+$/, '');
+    const photoUrl = origin ? `${origin}/api/v1/grievances/${id}/photo` : undefined;
 
     const enrichedLocation = await enrichKolkataLocation(input.location);
     const enrichedInput: CreateGrievanceRequest = {
@@ -37,8 +69,17 @@ export class GrievanceSubmissionPipeline {
 
     const kmcPayload = buildKmcPortalPayload(enrichedInput, user);
     const authorityEmails = resolveAuthorityEmails(input.departmentCode, kmcPayload.wardNo);
-    const whatsappDeepLink = buildKmcWhatsAppLink(trackingNumber, kmcPayload, input.title);
     const isFictitious = user.isFictitiousName || Boolean(input.reporterOverrideName?.trim());
+    const whatsappMessage = buildKmcWhatsAppMessage(trackingNumber, kmcPayload, input.title, photoUrl);
+    const whatsappDeepLink = buildKmcWhatsAppLink(trackingNumber, kmcPayload, input.title, photoUrl);
+    const mailtoFallbackUrl = buildKmcMailtoLink(
+      trackingNumber,
+      kmcPayload,
+      input.title,
+      input.severity,
+      isFictitious,
+      photoUrl,
+    );
 
     const attempts: SubmissionAttempt[] = [];
     let status: GrievanceStatus = 'needs_manual_action';
@@ -85,6 +126,7 @@ export class GrievanceSubmissionPipeline {
           payload: kmcPayload,
           imageBase64: input.imageBase64,
           mimeType: input.mimeType,
+          photoUrl,
         });
         attempts.push(emailAttempt);
 
@@ -115,9 +157,12 @@ export class GrievanceSubmissionPipeline {
       severity: input.severity,
       location: enrichedLocation,
       imagePreviewDataUrl: previewPrefix.length <= 250_000 ? previewPrefix : undefined,
+      photoUrl,
       kmcPayload,
       authorityEmails,
+      whatsappMessage,
       whatsappDeepLink,
+      mailtoFallbackUrl,
       attempts,
     };
   }

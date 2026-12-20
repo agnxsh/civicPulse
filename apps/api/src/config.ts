@@ -20,6 +20,8 @@ export interface AppConfig {
   kmcPortalUrl: string;
   kmcPortalApiEndpoint?: string;
   kmcPortalApiKey?: string;
+  publicBaseUrl?: string;
+  brevoApiKey?: string;
   smtp: {
     host: string;
     port: number;
@@ -36,7 +38,12 @@ export interface AppConfig {
     fromNumber?: string;
   };
   googleClientIds: string[];
+  googleWebClientId?: string;
+  googleIosClientId?: string;
+  googleAndroidClientId?: string;
   appleClientIds: string[];
+  appleWebClientId?: string;
+  appleIosBundleId?: string;
 }
 
 function splitCsv(raw: string | undefined): string[] {
@@ -69,6 +76,10 @@ export function loadConfig(): AppConfig {
       process.env.KMC_PORTAL_URL ?? 'https://www.kmcgov.in/KMCPortal/jsp/GrievanceEntry.jsp',
     kmcPortalApiEndpoint: process.env.KMC_PORTAL_API_ENDPOINT || undefined,
     kmcPortalApiKey: process.env.KMC_PORTAL_API_KEY || undefined,
+    publicBaseUrl:
+      process.env.PUBLIC_BASE_URL?.trim() ||
+      (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : undefined),
+    brevoApiKey: process.env.BREVO_API_KEY?.trim() || undefined,
     smtp: {
       host: process.env.SMTP_HOST ?? 'localhost',
       port: Number(process.env.SMTP_PORT ?? 1025),
@@ -84,9 +95,35 @@ export function loadConfig(): AppConfig {
       authToken: process.env.TWILIO_AUTH_TOKEN || undefined,
       fromNumber: process.env.TWILIO_FROM_NUMBER || undefined,
     },
-    googleClientIds: splitCsv(process.env.GOOGLE_CLIENT_IDS),
-    appleClientIds: splitCsv(
-      process.env.APPLE_CLIENT_IDS ?? 'com.civicpulse.kolkata,com.civicpulse.kolkata.web',
+    googleClientIds: Array.from(
+      new Set([
+        ...splitCsv(process.env.GOOGLE_CLIENT_IDS),
+        ...(process.env.GOOGLE_WEB_CLIENT_ID ? [process.env.GOOGLE_WEB_CLIENT_ID.trim()] : []),
+        ...(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? [process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID.trim()] : []),
+        ...(process.env.GOOGLE_IOS_CLIENT_ID ? [process.env.GOOGLE_IOS_CLIENT_ID.trim()] : []),
+        ...(process.env.GOOGLE_ANDROID_CLIENT_ID ? [process.env.GOOGLE_ANDROID_CLIENT_ID.trim()] : []),
+      ]),
     ),
+    googleWebClientId:
+      process.env.GOOGLE_WEB_CLIENT_ID?.trim() ||
+      process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ||
+      splitCsv(process.env.GOOGLE_CLIENT_IDS)[0] ||
+      undefined,
+    googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined,
+    googleAndroidClientId: process.env.GOOGLE_ANDROID_CLIENT_ID?.trim() || undefined,
+    appleClientIds: Array.from(
+      new Set([
+        ...splitCsv(process.env.APPLE_CLIENT_IDS),
+        ...(process.env.APPLE_WEB_CLIENT_ID ? [process.env.APPLE_WEB_CLIENT_ID.trim()] : []),
+        ...(process.env.NEXT_PUBLIC_APPLE_CLIENT_ID ? [process.env.NEXT_PUBLIC_APPLE_CLIENT_ID.trim()] : []),
+      ]),
+    ),
+    appleWebClientId:
+      process.env.APPLE_WEB_CLIENT_ID?.trim() ||
+      process.env.NEXT_PUBLIC_APPLE_CLIENT_ID?.trim() ||
+      splitCsv(process.env.APPLE_CLIENT_IDS).find((id) => id.includes('web')) ||
+      splitCsv(process.env.APPLE_CLIENT_IDS)[0] ||
+      undefined,
+    appleIosBundleId: process.env.APPLE_IOS_BUNDLE_ID?.trim() || 'com.civicpulse.kolkata',
   };
 }

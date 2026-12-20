@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   generateFictitiousKolkataName,
+  type AuthProvidersConfig,
   type AuthSession,
 } from '@civicpulse/shared';
 import { Shuffle, Smartphone, ShieldCheck, UserRound, X } from 'lucide-react';
@@ -21,16 +22,39 @@ declare global {
     google?: {
       accounts?: {
         id?: {
-          initialize: (opts: { client_id: string; callback: (resp: { credential?: string }) => void }) => void;
-          prompt: () => void;
+          initialize: (opts: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+            use_fedcm_for_prompt?: boolean;
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: 'outline' | 'filled_blue' | 'filled_black';
+              size?: 'large' | 'medium' | 'small';
+              width?: number;
+              text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+              shape?: 'rectangular' | 'pill';
+            },
+          ) => void;
+          prompt: (
+            cb?: (notification: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void,
+          ) => void;
         };
       };
     };
     AppleID?: {
       auth: {
-        init: (opts: { clientId: string; scope: string; redirectURI: string; usePopup: boolean }) => void;
+        init: (opts: {
+          clientId: string;
+          scope: string;
+          redirectURI: string;
+          state: string;
+          nonce: string;
+          usePopup: boolean;
+        }) => void;
         signIn: () => Promise<{
-          authorization?: { id_token?: string };
+          authorization?: { id_token?: string; state?: string };
           user?: { email?: string; name?: { firstName?: string; lastName?: string } };
         }>;
       };
@@ -38,10 +62,42 @@ declare global {
   }
 }
 
+const scriptLoadPromises = new Map<string, Promise<void>>();
+
+function loadExternalScript(src: string): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve();
+  const existing = scriptLoadPromises.get(src);
+  if (existing) return existing;
+
+  const promise = new Promise<void>((resolve, reject) => {
+    const found = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    if (found) {
+      resolve();
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      scriptLoadPromises.delete(src);
+      reject(new Error(`Failed to load SDK script: ${src}`));
+    };
+    document.head.appendChild(script);
+  });
+
+  scriptLoadPromises.set(src, promise);
+  return promise;
+}
+
 export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [tab, setTab] = useState<AuthTab>('guest');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [providers, setProviders] = useState<AuthProvidersConfig | null>(null);
+  const [googleBtnReady, setGoogleBtnReady] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   const [fictitiousName, setFictitiousName] = useState(() => generateFictitiousKolkataName());
   const [guestEmail, setGuestEmail] = useState('');
@@ -53,6 +109,69 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [otpCode, setOtpCode] = useState('');
   const [otpDisplayName, setOtpDisplayName] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    apiClient
+      .getAuthProviders()
+      .then((cfg) => setProviders(cfg))
+      .catch(() => {});
+  }, [open]);
+
+  const googleClientId =
+    providers?.google.webClientId || process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || undefined;
+  const appleClientId =
+    providers?.apple.webClientId || process.env.NEXT_PUBLIC_APPLE_CLIENT_ID || undefined;
+
+  // Dynamically load Google Identity Services SDK & render official button when OAuth tab opens
+  useEffect(() => {
+    if (!open || tab !== 'oauth' || !googleClientId) {
+      setGoogleBtnReady(false);
+      return;
+    }
+    let cancelled = false;
+    loadExternalScript('https://accounts.google.com/gsi/client')
+      .then(() => {
+        if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return;
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          use_fedcm_for_prompt: false,
+          callback: async (response) => {
+            setBusy(true);
+            setError(null);
+            try {
+              if (!response.credential) throw new Error('Google did not return an ID token.');
+              const session = await apiClient.authWithGoogle({ idToken: response.credential });
+              saveStoredSession(session);
+              onAuthenticated(session);
+              onClose();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Google login verification failed');
+            } finally {
+              setBusy(false);
+            }
+          },
+        });
+        googleBtnRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          theme: 'filled_black',
+          size: 'large',
+          width: Math.min(360, googleBtnRef.current.clientWidth || 320),
+          text: 'continue_with',
+          shape: 'rectangular',
+        });
+        setGoogleBtnReady(true);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Could not load Google Sign-In SDK');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tab, googleClientId, onAuthenticated, onClose]);
 
   if (!open) return null;
 
@@ -119,53 +238,37 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-    if (!clientId || !window.google?.accounts?.id) {
-      setError(
-        'Google Sign-In requires NEXT_PUBLIC_GOOGLE_CLIENT_ID. Use Guest Alias or OTP immediately.',
-      );
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      callback: async (response) => {
-        try {
-          if (!response.credential) throw new Error('No Google ID token returned.');
-          const session = await apiClient.authWithGoogle({ idToken: response.credential });
-          finishAuth(session);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Google login failed');
-        } finally {
-          setBusy(false);
-        }
-      },
-    });
-    window.google.accounts.id.prompt();
-  };
-
   const handleAppleSignIn = async () => {
-    const clientId = process.env.NEXT_PUBLIC_APPLE_CLIENT_ID;
-    if (!clientId || !window.AppleID?.auth) {
+    if (!appleClientId) {
       setError(
-        'Sign in with Apple requires NEXT_PUBLIC_APPLE_CLIENT_ID (or native iOS app). Use Guest Alias or OTP immediately.',
+        'Sign in with Apple is not configured on the server yet (set APPLE_WEB_CLIENT_ID in Railway). Use Guest Alias or OTP right now.',
       );
       return;
     }
     setBusy(true);
     setError(null);
     try {
+      await loadExternalScript(
+        'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js',
+      );
+      if (!window.AppleID?.auth) {
+        throw new Error('Apple Sign-In SDK did not initialize.');
+      }
+      const randomHex = () =>
+        Array.from(crypto.getRandomValues(new Uint8Array(12)))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
       window.AppleID.auth.init({
-        clientId,
+        clientId: appleClientId,
         scope: 'name email',
         redirectURI: window.location.origin,
+        state: randomHex(),
+        nonce: randomHex(),
         usePopup: true,
       });
       const res = await window.AppleID.auth.signIn();
       const identityToken = res.authorization?.id_token;
-      if (!identityToken) throw new Error('No Apple identity token returned.');
+      if (!identityToken) throw new Error('Apple did not return an identity token.');
       const fullName = [res.user?.name?.firstName, res.user?.name?.lastName]
         .filter(Boolean)
         .join(' ');
@@ -176,7 +279,15 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       });
       finishAuth(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Apple sign-in cancelled or failed');
+      const msg =
+        err && typeof err === 'object' && 'error' in err
+          ? String((err as { error?: unknown }).error)
+          : err instanceof Error
+            ? err.message
+            : 'Apple sign-in failed';
+      if (!/popup_closed_by_user|user_cancelled/i.test(msg)) {
+        setError(`Apple Sign-In error: ${msg}`);
+      }
     } finally {
       setBusy(false);
     }
@@ -247,7 +358,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         </div>
 
         {error && (
-          <div className="mb-4 border border-red-500 bg-red-950/60 px-3 py-2 text-xs text-red-200">
+          <div className="mb-4 break-words border border-red-500 bg-red-950/60 px-3 py-2 text-xs text-red-200">
             {error}
           </div>
         )}
@@ -428,22 +539,54 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
         {tab === 'oauth' && (
           <div className="space-y-3">
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={busy}
-              className="flex w-full items-center justify-center border-2 border-white bg-white py-2.5 text-xs font-extrabold uppercase tracking-widest text-black hover:border-amber-400 hover:bg-amber-400 disabled:opacity-50"
-            >
-              CONTINUE WITH GOOGLE
-            </button>
-            <button
-              type="button"
-              onClick={handleAppleSignIn}
-              disabled={busy}
-              className="flex w-full items-center justify-center border-2 border-amber-500 bg-black py-2.5 text-xs font-extrabold uppercase tracking-widest text-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
-            >
-              CONTINUE WITH APPLE
-            </button>
+            {googleClientId ? (
+              <div className="space-y-1.5">
+                <div
+                  ref={googleBtnRef}
+                  className="flex min-h-[44px] w-full items-center justify-center border border-white/40 bg-black p-1"
+                />
+                {!googleBtnReady && (
+                  <p className="text-center text-[10px] uppercase text-amber-400">
+                    LOADING GOOGLE IDENTITY SDK...
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="border border-amber-500/50 bg-black p-3 text-xs">
+                <p className="font-bold uppercase text-amber-400">
+                  GOOGLE SIGN-IN // NEEDS GOOGLE_WEB_CLIENT_ID
+                </p>
+                <p className="mt-1 break-words text-[11px] text-zinc-400">
+                  Set <code className="text-white">GOOGLE_WEB_CLIENT_ID</code> in Railway and add{' '}
+                  <code className="break-all text-amber-300">
+                    {typeof window !== 'undefined' ? window.location.origin : ''}
+                  </code>{' '}
+                  to Authorized JavaScript Origins in Google Cloud Console.
+                </p>
+              </div>
+            )}
+
+            {appleClientId ? (
+              <button
+                type="button"
+                onClick={handleAppleSignIn}
+                disabled={busy}
+                className="flex min-h-[44px] w-full items-center justify-center border-2 border-amber-500 bg-black py-2.5 text-xs font-extrabold uppercase tracking-widest text-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+              >
+                {busy ? 'CONNECTING APPLE...' : 'CONTINUE WITH APPLE'}
+              </button>
+            ) : (
+              <div className="border border-white/25 bg-black p-3 text-xs">
+                <p className="font-bold uppercase text-zinc-300">
+                  SIGN IN WITH APPLE // NEEDS APPLE_WEB_CLIENT_ID
+                </p>
+                <p className="mt-1 text-[11px] text-zinc-400">
+                  Set <code className="text-white">APPLE_WEB_CLIENT_ID</code> (Apple Services ID) in
+                  Railway for Web, or use native Sign in with Apple on the iOS app.
+                </p>
+              </div>
+            )}
+
             <p className="text-center text-[10px] uppercase tracking-wider text-zinc-500">
               TOKENS VERIFIED AGAINST GOOGLE &amp; APPLE JWKS
             </p>

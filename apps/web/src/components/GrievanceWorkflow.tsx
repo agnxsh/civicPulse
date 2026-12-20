@@ -23,6 +23,7 @@ import {
   Mail,
   Search,
   Send,
+  Share2,
   Sparkles,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
@@ -101,6 +102,16 @@ const QUICK_ISSUE_PRESETS: QuickIssuePreset[] = [
   },
 ];
 
+async function dataUrlToFile(dataUrl: string, filename: string): Promise<File | null> {
+  try {
+    const resp = await fetch(dataUrl);
+    const blob = await resp.blob();
+    return new File([blob], filename, { type: blob.type || 'image/jpeg' });
+  } catch {
+    return null;
+  }
+}
+
 export function GrievanceWorkflow({
   session,
   onRequireAuth,
@@ -111,6 +122,7 @@ export function GrievanceWorkflow({
   const [analyzing, setAnalyzing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   const [analysis, setAnalysis] = useState<AiAnalysisResult | null>(null);
   const [title, setTitle] = useState('');
@@ -120,6 +132,7 @@ export function GrievanceWorkflow({
   const [severity, setSeverity] = useState<Severity>('medium');
   const [resolvedLocation, setResolvedLocation] = useState<GeoLocation | undefined>(undefined);
   const [wardNumber, setWardNumber] = useState<number>(46);
+  const [streetAddress, setStreetAddress] = useState('');
   const [landmark, setLandmark] = useState('');
   const [addressText, setAddressText] = useState('');
 
@@ -136,13 +149,16 @@ export function GrievanceWorkflow({
   const applyResolvedLocation = (loc: GeoLocation) => {
     setResolvedLocation(loc);
     if (loc.wardNumber) setWardNumber(loc.wardNumber);
+    if (loc.streetAddress || loc.addressText) {
+      setStreetAddress(loc.streetAddress || loc.addressText || '');
+    }
     if (loc.landmark) setLandmark(loc.landmark);
     if (loc.addressText) setAddressText(loc.addressText);
     setLocSearchResults([]);
   };
 
   const applyPreset = (preset: QuickIssuePreset) => {
-    const place = landmark.trim() || resolvedLocation?.locality || 'Kolkata';
+    const place = landmark.trim() || streetAddress.trim() || resolvedLocation?.locality || 'Kolkata';
     const borough = findBoroughByWard(wardNumber);
     const dept = KMC_DEPARTMENTS[preset.departmentCode];
     setDepartmentCode(preset.departmentCode);
@@ -150,7 +166,7 @@ export function GrievanceWorkflow({
     setSeverity(preset.severity);
     setTitle(`${preset.headlinePrefix} at ${place}`.slice(0, 140));
     setDescription(
-      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${place} (Ward ${wardNumber}, Borough ${borough.roman}). This poses an inconvenience and potential safety hazard to local residents and commuters. Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
+      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${streetAddress || place} (Ward ${wardNumber}, Borough ${borough.roman}). This poses an inconvenience and potential safety hazard to local residents and commuters. Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
     );
   };
 
@@ -190,6 +206,7 @@ export function GrievanceWorkflow({
   const handlePhotoCaptured = (photo: CapturedPhotoPayload) => {
     setCaptured(photo);
     setReceipt(null);
+    setShareFeedback(null);
     void runAnalysis(photo, userNote);
   };
 
@@ -218,7 +235,7 @@ export function GrievanceWorkflow({
       (err) => {
         setLocLoading(false);
         setError(
-          `GPS access failed (${err.message}). On iPhone Safari over HTTP, use Expo Go or search your Kolkata landmark below.`,
+          `GPS access failed (${err.message}). Search your Kolkata street or landmark below.`,
         );
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -233,7 +250,7 @@ export function GrievanceWorkflow({
       const res = await apiClient.searchLocation(locSearchQuery.trim());
       setLocSearchResults(res.results);
       if (res.results.length === 0) {
-        setError('No matching Kolkata landmark found. Try adding a nearby road or area name.');
+        setError('No matching Kolkata street/landmark found. Try adding a nearby road or area name.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Address lookup failed');
@@ -247,6 +264,7 @@ export function GrievanceWorkflow({
     if (!captured) return;
     setSubmitting(true);
     setError(null);
+    setShareFeedback(null);
 
     try {
       const borough = findBoroughByWard(wardNumber);
@@ -259,8 +277,9 @@ export function GrievanceWorkflow({
         location: {
           latitude: resolvedLocation?.latitude ?? captured.location?.latitude ?? 22.5656,
           longitude: resolvedLocation?.longitude ?? captured.location?.longitude ?? 88.3516,
-          addressText: addressText || undefined,
-          landmark: landmark || undefined,
+          streetAddress: streetAddress.trim() || undefined,
+          addressText: streetAddress.trim() || addressText || undefined,
+          landmark: landmark.trim() || undefined,
           locality: resolvedLocation?.locality,
           pincode: resolvedLocation?.pincode,
           wardNumber,
@@ -282,12 +301,43 @@ export function GrievanceWorkflow({
     }
   };
 
+  const handleSharePhotoWithWhatsApp = async (record: GrievanceRecord) => {
+    setShareFeedback(null);
+    const messageText = record.whatsappMessage || `${record.title} (${record.trackingNumber})`;
+    const dataUrl = captured?.imageBase64 || record.imagePreviewDataUrl;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && dataUrl) {
+      const file = await dataUrlToFile(dataUrl, `${record.trackingNumber}-evidence.jpg`);
+      if (file && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `KMC Grievance ${record.trackingNumber}`,
+            text: messageText,
+          });
+          setShareFeedback('Photo + GPS coordinates handed off to your share sheet (pick WhatsApp).');
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+    }
+
+    // Fallback: copy full message (with coordinates + photo link) & open KMC WhatsApp chat
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      await navigator.clipboard.writeText(messageText).catch(() => {});
+    }
+    window.open(record.whatsappDeepLink, '_blank', 'noopener,noreferrer');
+    setShareFeedback('Opened KMC WhatsApp chat with GPS coordinates & evidence photo link.');
+  };
+
   const resetFlow = () => {
     setCaptured(null);
     setAnalysis(null);
     setReceipt(null);
     setUserNote('');
     setError(null);
+    setShareFeedback(null);
     setLocSearchResults([]);
   };
 
@@ -295,19 +345,30 @@ export function GrievanceWorkflow({
   const targetEmails = resolveAuthorityEmails(departmentCode, wardNumber);
 
   if (receipt) {
+    const anyDeliverySucceeded = receipt.attempts.some((a) => a.success);
+    const coordsLabel =
+      receipt.location.latitude !== undefined && receipt.location.longitude !== undefined
+        ? `${receipt.location.latitude.toFixed(6)}, ${receipt.location.longitude.toFixed(6)}`
+        : 'N/A';
+
     return (
-      <div className="cp-bezel space-y-4 p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-amber-500/40 pb-4">
+      <div className="cp-bezel space-y-4 p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-amber-500/40 pb-4">
           <div className="flex items-center gap-3">
             <div className="border-2 border-amber-400 bg-amber-500/15 p-2.5 text-amber-400">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-base font-bold uppercase tracking-widest text-white">
-                DISPATCH CONFIRMED // KOLKATA
+              <h2 className="text-sm font-bold uppercase tracking-widest text-white sm:text-base">
+                {anyDeliverySucceeded
+                  ? 'CONFIRMATION // DISPATCHED TO KMC'
+                  : 'CONFIRMATION // REPORT LOGGED'}
               </h2>
               <p className="text-xs text-amber-400">
                 REF_ID: <span className="font-bold text-white">{receipt.trackingNumber}</span>
+              </p>
+              <p className="text-[10px] text-zinc-400">
+                TIMESTAMP: {new Date(receipt.createdAt).toLocaleString()}
               </p>
             </div>
           </div>
@@ -316,7 +377,38 @@ export function GrievanceWorkflow({
           </span>
         </div>
 
+        {(captured?.imageBase64 || receipt.photoUrl) && (
+          <div className="flex items-center gap-3 border border-amber-500/30 bg-black p-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={captured?.imageBase64 || receipt.photoUrl}
+              alt="Submitted evidence"
+              className="h-16 w-16 shrink-0 border border-amber-500/60 object-cover"
+            />
+            <div className="min-w-0 text-[11px] text-zinc-300">
+              <p className="font-bold uppercase text-amber-400">PHOTO EVIDENCE ATTACHED</p>
+              <p className="mt-0.5 break-words text-white">GPS: {coordsLabel}</p>
+              {receipt.photoUrl && (
+                <a
+                  href={receipt.photoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-0.5 block truncate text-[10px] text-amber-300 underline"
+                >
+                  {receipt.photoUrl}
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="grid gap-3 border border-white/20 bg-black p-4 text-xs text-zinc-200 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <span className="text-amber-400">EXACT STREET ADDRESS:</span>{' '}
+            <strong className="break-words text-white">
+              {receipt.location.streetAddress || receipt.kmcPayload.communicationAddress}
+            </strong>
+          </div>
           <div>
             <span className="text-amber-400">REPORTER:</span>{' '}
             <strong className="text-white">{receipt.reporterDisplayName}</strong>{' '}
@@ -330,7 +422,7 @@ export function GrievanceWorkflow({
           </div>
           <div>
             <span className="text-amber-400">PREMISES:</span>{' '}
-            <strong className="text-white">{receipt.kmcPayload.premisesOrLandmark}</strong>
+            <strong className="break-words text-white">{receipt.kmcPayload.premisesOrLandmark}</strong>
           </div>
           <div>
             <span className="text-amber-400">DEPT:</span>{' '}
@@ -340,7 +432,7 @@ export function GrievanceWorkflow({
 
         <div>
           <h3 className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
-            DELIVERY AUDIT TRAIL (PORTAL &rarr; SMTP FALLBACK)
+            DELIVERY AUDIT TRAIL (PORTAL &rarr; EMAIL)
           </h3>
           <div className="space-y-2">
             {receipt.attempts.map((attempt, idx) => (
@@ -355,31 +447,61 @@ export function GrievanceWorkflow({
                 <div className="flex items-center justify-between font-bold uppercase tracking-wider">
                   <span className="text-amber-400">{attempt.channel.replace(/_/g, ' ')}</span>
                   <span className={attempt.success ? 'text-white' : 'text-red-400'}>
-                    {attempt.success ? '[OK]' : '[FALLBACK]'}
+                    {attempt.success ? '[DELIVERED]' : '[USE BACKUP BELOW]'}
                   </span>
                 </div>
-                <p className="mt-1 text-zinc-200">{attempt.message}</p>
+                <p className="mt-1 break-words text-zinc-200">{attempt.message}</p>
                 {attempt.fallbackReason && (
-                  <p className="mt-0.5 text-[11px] text-red-300">REASON: {attempt.fallbackReason}</p>
+                  <p className="mt-0.5 break-words text-[11px] text-red-300">
+                    DETAIL: {attempt.fallbackReason}
+                  </p>
                 )}
                 {attempt.referenceId && (
-                  <p className="mt-0.5 text-[11px] text-amber-300">REF: {attempt.referenceId}</p>
+                  <p className="mt-0.5 break-all text-[11px] text-amber-300">
+                    REF: {attempt.referenceId}
+                  </p>
                 )}
               </div>
             ))}
           </div>
         </div>
 
+        {shareFeedback && (
+          <div className="border border-amber-400 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+            {shareFeedback}
+          </div>
+        )}
+
         <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:gap-3">
+          <button
+            type="button"
+            onClick={() => void handleSharePhotoWithWhatsApp(receipt)}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border-2 border-amber-400 bg-amber-500 px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white sm:w-auto"
+          >
+            <Share2 className="h-4 w-4 shrink-0" />
+            SHARE PHOTO + GPS TO WHATSAPP
+          </button>
+
           <a
             href={receipt.whatsappDeepLink}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 border-2 border-amber-400 bg-amber-500 px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 border border-amber-400/80 bg-black px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500 hover:text-black sm:w-auto"
           >
             <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            RELAY TO KMC WHATSAPP ({KOLKATA_CIVIC_CONTACTS.kmcWhatsAppDisplay})
+            KMC WHATSAPP ({KOLKATA_CIVIC_CONTACTS.kmcWhatsAppDisplay})
           </a>
+
+          {receipt.mailtoFallbackUrl && (
+            <a
+              href={receipt.mailtoFallbackUrl}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 border border-red-500 bg-red-950/40 px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-600 hover:text-white sm:w-auto"
+            >
+              <Mail className="h-3.5 w-3.5 shrink-0" />
+              SEND VIA EMAIL APP
+            </a>
+          )}
+
           <button
             type="button"
             onClick={resetFlow}
@@ -433,7 +555,7 @@ export function GrievanceWorkflow({
               {analyzing ? (
                 <div className="flex items-center gap-3 py-6 text-xs font-bold uppercase tracking-widest text-amber-400">
                   <Sparkles className="h-5 w-5 animate-pulse text-red-500" />
-                  <span>ANALYZING EVIDENCE &amp; RESOLVING KMC WARD POLYGON...</span>
+                  <span>ANALYZING EVIDENCE &amp; RESOLVING STREET ADDRESS + WARD...</span>
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -458,7 +580,6 @@ export function GrievanceWorkflow({
                     )}
                   </div>
 
-                  {/* Notification when everything looks fine / no civic problem detected */}
                   {analysis && analysis.problemDetected === false && (
                     <div
                       role="status"
@@ -484,7 +605,6 @@ export function GrievanceWorkflow({
                     </div>
                   )}
 
-                  {/* Quick 1-tap civic issue chips */}
                   <div>
                     <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-400">
                       QUICK-FILL PROBLEM VECTOR (SETS HEADLINE + DEPT)
@@ -495,7 +615,7 @@ export function GrievanceWorkflow({
                           key={preset.label}
                           type="button"
                           onClick={() => applyPreset(preset)}
-                          className="border border-amber-500/60 bg-black px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300 transition hover:border-amber-400 hover:bg-amber-500 hover:text-black"
+                          className="border border-amber-500/60 bg-black px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 transition hover:border-amber-400 hover:bg-amber-500 hover:text-black"
                         >
                           {preset.label}
                         </button>
@@ -503,7 +623,7 @@ export function GrievanceWorkflow({
                     </div>
                   </div>
 
-                  {/* Location & Exact KMC Ward Resolution Box */}
+                  {/* Location, Exact Street Address & KMC Ward Box */}
                   <div className="space-y-3 border border-white/25 bg-black p-3.5">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
@@ -529,6 +649,13 @@ export function GrievanceWorkflow({
                         {locLoading ? 'RESOLVING...' : 'GPS LOCK'}
                       </button>
                     </div>
+
+                    {resolvedLocation && (
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">
+                        GPS COORDS: {resolvedLocation.latitude.toFixed(6)},{' '}
+                        {resolvedLocation.longitude.toFixed(6)}
+                      </p>
+                    )}
 
                     <div className="flex gap-2">
                       <input
@@ -559,7 +686,7 @@ export function GrievanceWorkflow({
                             className="block w-full border border-transparent px-2.5 py-1.5 text-left text-xs hover:border-amber-400 hover:bg-amber-500/15"
                           >
                             <span className="font-bold text-amber-300">
-                              WARD {res.wardNumber} [BR-{res.boroughRoman}] — {res.landmark}
+                              WARD {res.wardNumber} [BR-{res.boroughRoman}] — {res.streetAddress || res.landmark}
                             </span>
                             <span className="block truncate text-[10px] text-zinc-400">
                               {res.addressText}
@@ -568,6 +695,20 @@ export function GrievanceWorkflow({
                         ))}
                       </div>
                     )}
+
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        EXACT STREET ADDRESS
+                      </label>
+                      <input
+                        type="text"
+                        value={streetAddress}
+                        onChange={(e) => setStreetAddress(e.target.value)}
+                        required
+                        placeholder="House/Premises No., Street Name, Locality, Kolkata PIN"
+                        className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                      />
+                    </div>
 
                     <div className="grid gap-2.5 sm:grid-cols-3">
                       <div>
@@ -582,7 +723,7 @@ export function GrievanceWorkflow({
                           onChange={(e) =>
                             setWardNumber(Math.min(144, Math.max(1, Number(e.target.value) || 1)))
                           }
-                          className="w-full border border-white/30 bg-[#07070b] px-3 py-1.5 text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
+                          className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -594,8 +735,8 @@ export function GrievanceWorkflow({
                           value={landmark}
                           onChange={(e) => setLandmark(e.target.value)}
                           required
-                          placeholder="Exact street, premises no., or landmark"
-                          className="w-full border border-white/30 bg-[#07070b] px-3 py-1.5 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                          placeholder="Nearest crossing, building, or landmark"
+                          className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
                         />
                       </div>
                     </div>
@@ -714,7 +855,7 @@ export function GrievanceWorkflow({
                       DISPATCH VECTOR: BOROUGH {borough.roman} // WARD {wardNumber}
                     </div>
                     <p className="mt-1 break-words text-[11px] text-zinc-300">
-                      PRIMARY: KMC PORTAL SCHEMA &rarr; FALLBACK SMTP:{' '}
+                      PRIMARY: KMC PORTAL SCHEMA &rarr; FALLBACK EMAIL:{' '}
                       <span className="break-all text-white">{targetEmails.join(', ')}</span>
                     </p>
                     <label className="mt-2 flex items-center gap-2 text-[11px] text-zinc-200">
@@ -724,14 +865,14 @@ export function GrievanceWorkflow({
                         onChange={(e) => setPreferEmailFallback(e.target.checked)}
                         className="accent-red-600"
                       />
-                      BYPASS PORTAL AND SEND DIRECTLY VIA OFFICIAL KMC EMAIL FALLBACK
+                      BYPASS PORTAL AND SEND DIRECTLY VIA OFFICIAL KMC EMAIL
                     </label>
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex w-full items-center justify-center gap-2 border-2 border-red-500 bg-red-600 py-3.5 text-xs font-extrabold uppercase tracking-[0.2em] text-white transition hover:border-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 border-2 border-red-500 bg-red-600 py-3.5 text-xs font-extrabold uppercase tracking-[0.2em] text-white transition hover:border-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     {submitting

@@ -111,6 +111,25 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
     expect(grievance.kmcPayload.wardNo).toBe(68);
     expect(grievance.kmcPayload.complainantName).toBe('Anirban Chatterjee');
     expect(grievance.status).toBe('simulated_dry_run');
+    expect(grievance.whatsappMessage).toContain('GPS Coordinates:');
+    expect(grievance.whatsappMessage).toContain('Photo Evidence:');
+    expect(grievance.mailtoFallbackUrl).toMatch(/^mailto:/);
+
+    // 3b. Verify persisted evidence photo is publicly retrievable
+    const photoResp = await app.inject({
+      method: 'GET',
+      url: `/api/v1/grievances/${grievance.id}/photo`,
+    });
+    expect(photoResp.statusCode).toBe(200);
+    expect(photoResp.headers['content-type']).toBe('image/png');
+
+    // 3c. Verify runtime OAuth providers endpoint
+    const providersResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/providers',
+    });
+    expect(providersResp.statusCode).toBe(200);
+    expect(providersResp.json().guest.enabled).toBe(true);
 
     // 4. Verify formal email formatter produces valid KMC email
     const email = buildFormalGrievanceEmail(

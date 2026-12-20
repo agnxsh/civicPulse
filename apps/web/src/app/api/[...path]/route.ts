@@ -16,6 +16,10 @@ async function proxyRequest(
   if (contentType) headers.set('content-type', contentType);
   const auth = request.headers.get('authorization');
   if (auth) headers.set('authorization', auth);
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  if (host) headers.set('x-forwarded-host', host);
+  const proto = request.headers.get('x-forwarded-proto') || request.nextUrl.protocol.replace(':', '');
+  if (proto) headers.set('x-forwarded-proto', proto);
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   const body = hasBody ? await request.arrayBuffer() : undefined;
@@ -26,6 +30,7 @@ async function proxyRequest(
       headers,
       body,
       cache: 'no-store',
+      signal: AbortSignal.timeout(30000),
     });
 
     const respHeaders = new Headers();

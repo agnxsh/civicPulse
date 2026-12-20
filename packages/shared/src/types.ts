@@ -84,7 +84,8 @@ export const GeoLocationSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   accuracyMeters: z.number().nonnegative().optional(),
-  addressText: z.string().max(300).optional(),
+  streetAddress: z.string().max(300).optional(),
+  addressText: z.string().max(400).optional(),
   landmark: z.string().max(200).optional(),
   locality: z.string().max(120).optional(),
   pincode: z.string().regex(/^\d{6}$/).optional(),
@@ -94,6 +95,23 @@ export const GeoLocationSchema = z.object({
   withinKmcLimits: z.boolean().optional(),
 });
 export type GeoLocation = z.infer<typeof GeoLocationSchema>;
+
+export const AuthProvidersConfigSchema = z.object({
+  guest: z.object({ enabled: z.boolean() }),
+  otp: z.object({ enabled: z.boolean(), deliveryMode: z.string() }),
+  google: z.object({
+    enabled: z.boolean(),
+    webClientId: z.string().optional(),
+    iosClientId: z.string().optional(),
+    androidClientId: z.string().optional(),
+  }),
+  apple: z.object({
+    enabled: z.boolean(),
+    webClientId: z.string().optional(),
+    iosBundleId: z.string().optional(),
+  }),
+});
+export type AuthProvidersConfig = z.infer<typeof AuthProvidersConfigSchema>;
 
 // ---------------------------------------------------------------------------
 // Photo Analysis (Vision AI -> Auto-Generated Report Draft)
@@ -206,9 +224,12 @@ export const GrievanceRecordSchema = z.object({
   severity: SeveritySchema,
   location: GeoLocationSchema,
   imagePreviewDataUrl: z.string().optional(),
+  photoUrl: z.string().url().optional(),
   kmcPayload: KmcPortalFormPayloadSchema,
   authorityEmails: z.array(z.string().email()),
+  whatsappMessage: z.string().optional(),
   whatsappDeepLink: z.string().url(),
+  mailtoFallbackUrl: z.string().optional(),
   attempts: z.array(SubmissionAttemptSchema),
 });
 export type GrievanceRecord = z.infer<typeof GrievanceRecordSchema>;

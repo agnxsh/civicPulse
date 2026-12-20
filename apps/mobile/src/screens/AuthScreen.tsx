@@ -12,7 +12,11 @@ import {
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { generateFictitiousKolkataName, type AuthSession } from '@civicpulse/shared';
+import {
+  generateFictitiousKolkataName,
+  type AuthProvidersConfig,
+  type AuthSession,
+} from '@civicpulse/shared';
 import { mobileApiClient, persistSession } from '../lib/api';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -27,6 +31,8 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
   const [mode, setMode] = useState<'guest' | 'otp' | 'oauth'>('guest');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [providers, setProviders] = useState<AuthProvidersConfig | null>(null);
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
   const [fictitiousName, setFictitiousName] = useState(() => generateFictitiousKolkataName());
   const [guestPhone, setGuestPhone] = useState('');
@@ -37,18 +43,45 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
   const [otpCode, setOtpCode] = useState('');
   const [devOtp, setDevOtp] = useState<string | null>(null);
 
+  useEffect(() => {
+    mobileApiClient
+      .getAuthProviders()
+      .then((cfg) => setProviders(cfg))
+      .catch(() => {});
+
+    if (Platform.OS === 'ios') {
+      AppleAuthentication.isAvailableAsync()
+        .then((avail) => setAppleAvailable(avail))
+        .catch(() => setAppleAvailable(false));
+    }
+  }, []);
+
+  const webClientId =
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || providers?.google.webClientId;
+  const iosClientId =
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || providers?.google.iosClientId || webClientId;
+  const androidClientId =
+    process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ||
+    providers?.google.androidClientId ||
+    webClientId;
+  const googleConfigured = Boolean(webClientId || iosClientId || androidClientId);
+
   const [googleRequest, googleResponse, promptGoogleAsync] = Google.useIdTokenAuthRequest({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || 'placeholder-web-client-id',
-    iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || 'placeholder-ios-client-id',
-    androidClientId:
-      process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || 'placeholder-android-client-id',
+    webClientId: webClientId || 'unconfigured',
+    iosClientId: iosClientId || 'unconfigured',
+    androidClientId: androidClientId || 'unconfigured',
   });
 
   useEffect(() => {
-    if (googleResponse?.type === 'success') {
+    if (!googleResponse) return;
+    if (googleResponse.type === 'success') {
       const idToken = googleResponse.params?.id_token;
-      if (!idToken) return;
+      if (!idToken) {
+        setError('Google did not return an ID token.');
+        return;
+      }
       setBusy(true);
+      setError(null);
       mobileApiClient
         .authWithGoogle({ idToken })
         .then(async (next) => {
@@ -57,6 +90,8 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
         })
         .catch((err) => setError(err instanceof Error ? err.message : 'Google login failed'))
         .finally(() => setBusy(false));
+    } else if (googleResponse.type === 'error') {
+      setError(googleResponse.error?.message || 'Google OAuth error — check Client ID setup.');
     }
   }, [googleResponse, onSessionChange]);
 
@@ -137,7 +172,11 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
       await persistSession(next);
       onSessionChange(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Apple sign-in cancelled');
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code !== 'ERR_REQUEST_CANCELED') {
+        setError(err instanceof Error ? err.message : 'Apple sign-in failed');
+      }
     } finally {
       setBusy(false);
     }
@@ -295,15 +334,25 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
 
       {mode === 'oauth' && (
         <View style={styles.card}>
-          <Pressable
-            style={styles.whiteBtn}
-            disabled={!googleRequest || busy}
-            onPress={() => void promptGoogleAsync()}
-          >
-            <Text style={styles.whiteBtnText}>CONTINUE WITH GOOGLE</Text>
-          </Pressable>
+          {googleConfigured ? (
+            <Pressable
+              style={styles.whiteBtn}
+              disabled={!googleRequest || busy}
+              onPress={() => void promptGoogleAsync()}
+            >
+              <Text style={styles.whiteBtnText}>CONTINUE WITH GOOGLE</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.devOtpBox}>
+              <Text style={styles.devOtpWarn}>GOOGLE SIGN-IN // NEEDS CLIENT ID</Text>
+              <Text style={styles.helperText}>
+                Configure GOOGLE_WEB_CLIENT_ID / GOOGLE_IOS_CLIENT_ID on Railway to activate Google
+                OAuth.
+              </Text>
+            </View>
+          )}
 
-          {Platform.OS === 'ios' ? (
+          {Platform.OS === 'ios' && appleAvailable ? (
             <AppleAuthentication.AppleAuthenticationButton
               buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
               buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
@@ -313,7 +362,9 @@ export function AuthScreen({ session, onSessionChange }: AuthScreenProps) {
             />
           ) : (
             <Text style={styles.helperText}>
-              NATIVE SIGN IN WITH APPLE APPEARS AUTOMATICALLY ON IOS DEVICES.
+              {Platform.OS === 'ios'
+                ? 'SIGN IN WITH APPLE REQUIRES AN EAS DEV/APP STORE BUILD (NOT GENERIC EXPO GO).'
+                : 'NATIVE SIGN IN WITH APPLE APPEARS AUTOMATICALLY ON IOS DEVICES.'}
             </Text>
           )}
         </View>
@@ -423,11 +474,11 @@ const styles = StyleSheet.create({
     borderColor: '#f59e0b',
     backgroundColor: '#1a1204',
     padding: 10,
-    gap: 2,
+    gap: 4,
   },
   devOtpWarn: { fontSize: 10, fontWeight: '800', color: '#ef4444', fontFamily: MONO },
   devOtpText: { fontSize: 12, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
-  helperText: { fontSize: 11, color: '#a1a1aa', marginTop: 8, textAlign: 'center', fontFamily: MONO },
+  helperText: { fontSize: 11, color: '#a1a1aa', marginTop: 4, fontFamily: MONO },
   errorBox: {
     backgroundColor: '#450a0a',
     borderColor: '#ef4444',

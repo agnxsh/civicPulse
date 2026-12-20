@@ -40,7 +40,7 @@ export async function buildApp(overrideConfig?: Partial<AppConfig>) {
 
   await registerAuthRoutes(app, authService);
   await registerReportRoutes(app, visionService);
-  await registerGrievanceRoutes(app, authService, pipeline, store);
+  await registerGrievanceRoutes(app, config, authService, pipeline, store);
 
   return app;
 }

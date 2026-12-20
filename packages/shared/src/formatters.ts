@@ -25,10 +25,12 @@ export function buildKmcPortalPayload(
 
   const landmark =
     input.location.landmark ||
+    input.location.streetAddress ||
     input.location.addressText ||
     `${input.location.locality ?? 'Kolkata'} (${input.location.latitude.toFixed(5)}, ${input.location.longitude.toFixed(5)})`;
 
   const communicationAddress =
+    input.location.streetAddress ||
     input.location.addressText ||
     `Ward ${wardNo}, Borough ${borough.roman}, ${input.location.locality ?? 'Kolkata'}${input.location.pincode ? ` - ${input.location.pincode}` : ''}`;
 
@@ -144,27 +146,58 @@ export function buildFormalGrievanceEmail(
   return { to, subject, text, html };
 }
 
-export function buildKmcWhatsAppLink(
+export function buildKmcWhatsAppMessage(
   trackingNumber: string,
   payload: KmcPortalFormPayload,
   title: string,
+  photoUrl?: string,
 ): string {
-  const mapsUrl =
-    payload.latitude !== undefined && payload.longitude !== undefined
-      ? `https://maps.google.com/?q=${payload.latitude},${payload.longitude}`
-      : '';
-  const body = [
-    `KMC Civic Grievance (${trackingNumber})`,
+  const hasCoords = payload.latitude !== undefined && payload.longitude !== undefined;
+  const coordsText = hasCoords
+    ? `${payload.latitude!.toFixed(6)}, ${payload.longitude!.toFixed(6)}`
+    : 'Not available';
+  const mapsUrl = hasCoords
+    ? `https://maps.google.com/?q=${payload.latitude!.toFixed(6)},${payload.longitude!.toFixed(6)}`
+    : '';
+
+  return [
+    `*KMC Civic Grievance (${trackingNumber})*`,
     `Issue: ${title}`,
     `Department: ${payload.departmentName} - ${payload.complaintCategory}`,
-    `Ward: ${payload.wardNo} (${payload.borough})`,
-    `Location: ${payload.premisesOrLandmark}`,
-    mapsUrl ? `Map: ${mapsUrl}` : '',
+    `KMC Ward: Ward ${payload.wardNo} (${payload.borough})`,
+    `Street Address: ${payload.communicationAddress}`,
+    `Landmark / Premises: ${payload.premisesOrLandmark}`,
+    `GPS Coordinates: ${coordsText}`,
+    mapsUrl ? `Google Maps: ${mapsUrl}` : '',
+    photoUrl ? `Photo Evidence: ${photoUrl}` : '',
     `Details: ${payload.complaintDescription}`,
     `Reported by: ${payload.complainantName}`,
   ]
     .filter(Boolean)
     .join('\n');
+}
 
+export function buildKmcWhatsAppLink(
+  trackingNumber: string,
+  payload: KmcPortalFormPayload,
+  title: string,
+  photoUrl?: string,
+): string {
+  const body = buildKmcWhatsAppMessage(trackingNumber, payload, title, photoUrl);
   return `https://wa.me/${KOLKATA_CIVIC_CONTACTS.kmcWhatsAppHelpdesk}?text=${encodeURIComponent(body)}`;
+}
+
+export function buildKmcMailtoLink(
+  trackingNumber: string,
+  payload: KmcPortalFormPayload,
+  title: string,
+  severity: string,
+  isFictitious: boolean,
+  photoUrl?: string,
+): string {
+  const email = buildFormalGrievanceEmail(trackingNumber, payload, title, severity, isFictitious);
+  const bodyWithPhoto = photoUrl
+    ? `${email.text}\n\nOnline Photo Evidence: ${photoUrl}`
+    : email.text;
+  return `mailto:${email.to.join(',')}?subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(bodyWithPhoto)}`;
 }

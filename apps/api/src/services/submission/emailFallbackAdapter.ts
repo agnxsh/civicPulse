@@ -14,11 +14,20 @@ export interface EmailFallbackContext {
   payload: KmcPortalFormPayload;
   imageBase64: string;
   mimeType: string;
+  photoUrl?: string;
 }
 
 function stripDataUrlPrefix(input: string): string {
   const idx = input.indexOf('base64,');
   return idx >= 0 ? input.slice(idx + 'base64,'.length) : input;
+}
+
+function parseSender(fromHeader: string): { name: string; email: string } {
+  const match = fromHeader.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/);
+  if (match) {
+    return { name: match[1].trim(), email: match[2].trim() };
+  }
+  return { name: 'CivicPulse Kolkata', email: fromHeader.trim() };
 }
 
 export class EmailFallbackAdapter {
@@ -39,13 +48,74 @@ export class EmailFallbackAdapter {
       : formatted.to;
 
     const ext = ctx.mimeType === 'image/png' ? 'png' : ctx.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const imageBuffer = Buffer.from(stripDataUrlPrefix(ctx.imageBase64), 'base64');
+    const cleanBase64 = stripDataUrlPrefix(ctx.imageBase64);
+    const filename = `${ctx.trackingNumber}-evidence.${ext}`;
 
+    // Primary HTTP email transport: Brevo Transactional REST API over HTTPS (port 443 — never blocked on Railway/cloud hosts!)
+    if (this.config.brevoApiKey) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const sender = parseSender(this.config.smtp.from);
+        const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': this.config.brevoApiKey,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            sender,
+            to: recipients.map((email) => ({ email })),
+            subject: formatted.subject,
+            textContent: formatted.text,
+            htmlContent: formatted.html,
+            attachment: [{ name: filename, content: cleanBase64 }],
+          }),
+        });
+        clearTimeout(timeout);
+        const body = (await resp.json().catch(() => ({}))) as { messageId?: string; message?: string };
+        if (resp.ok) {
+          return {
+            channel: 'email_fallback',
+            attemptedAt,
+            success: true,
+            referenceId: body.messageId || `BREVO-${ctx.trackingNumber}`,
+            target: recipients.join(', '),
+            message: `Formal grievance email with photo evidence delivered via Brevo HTTPS API to ${recipients.join(', ')}.`,
+          };
+        }
+        return {
+          channel: 'email_fallback',
+          attemptedAt,
+          success: false,
+          target: recipients.join(', '),
+          message: `Brevo HTTPS email API returned HTTP ${resp.status}.`,
+          fallbackReason: body.message || `HTTP ${resp.status}`,
+        };
+      } catch (error) {
+        clearTimeout(timeout);
+        return {
+          channel: 'email_fallback',
+          attemptedAt,
+          success: false,
+          target: recipients.join(', '),
+          message: 'Brevo HTTPS email API request failed.',
+          fallbackReason: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+
+    // Fallback raw SMTP with strict short timeouts so requests NEVER hang for 60s on hosts that block port 587
+    const imageBuffer = Buffer.from(cleanBase64, 'base64');
     try {
       const transporter = nodemailer.createTransport({
         host: this.config.smtp.host,
         port: this.config.smtp.port,
         secure: this.config.smtp.secure,
+        connectionTimeout: 5500,
+        greetingTimeout: 5500,
+        socketTimeout: 7500,
         auth: this.config.smtp.user
           ? { user: this.config.smtp.user, pass: this.config.smtp.pass }
           : undefined,
@@ -63,7 +133,7 @@ export class EmailFallbackAdapter {
         html: formatted.html,
         attachments: [
           {
-            filename: `${ctx.trackingNumber}-evidence.${ext}`,
+            filename,
             content: imageBuffer,
             contentType: ctx.mimeType,
           },
@@ -79,13 +149,17 @@ export class EmailFallbackAdapter {
         message: `Formal grievance email with photo evidence sent to ${recipients.join(', ')}.`,
       };
     } catch (error) {
+      const rawMsg = error instanceof Error ? error.message : String(error);
+      const isPortBlocked = /timeout|ETIMEDOUT|ECONNREFUSED/i.test(rawMsg);
       return {
         channel: 'email_fallback',
         attemptedAt,
         success: false,
         target: recipients.join(', '),
-        message: 'SMTP email fallback delivery failed.',
-        fallbackReason: error instanceof Error ? error.message : String(error),
+        message: isPortBlocked
+          ? 'Cloud host blocked outbound SMTP port 587. Report saved with tracking ID — use WhatsApp or 1-tap Email App button below (or add BREVO_API_KEY for instant HTTPS email).'
+          : 'SMTP email fallback delivery failed.',
+        fallbackReason: rawMsg,
       };
     }
   }

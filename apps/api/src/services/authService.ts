@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import {
   generateFictitiousKolkataName,
   type AppleAuthRequest,
+  type AuthProvidersConfig,
   type AuthSession,
   type GoogleAuthRequest,
   type GuestAuthRequest,
@@ -28,6 +29,24 @@ export class AuthService {
     private readonly store: JsonStore,
   ) {
     this.secretKey = new TextEncoder().encode(config.jwtSecret);
+  }
+
+  getProvidersConfig(): AuthProvidersConfig {
+    return {
+      guest: { enabled: true },
+      otp: { enabled: true, deliveryMode: this.config.otpDeliveryMode },
+      google: {
+        enabled: Boolean(this.config.googleWebClientId || this.config.googleClientIds.length > 0),
+        webClientId: this.config.googleWebClientId,
+        iosClientId: this.config.googleIosClientId,
+        androidClientId: this.config.googleAndroidClientId,
+      },
+      apple: {
+        enabled: Boolean(this.config.appleWebClientId || this.config.appleClientIds.length > 0),
+        webClientId: this.config.appleWebClientId,
+        iosBundleId: this.config.appleIosBundleId,
+      },
+    };
   }
 
   private async issueSession(user: UserProfile): Promise<AuthSession> {
@@ -96,20 +115,53 @@ export class AuthService {
     });
 
     if (this.config.otpDeliveryMode === 'smtp' && input.channel === 'email') {
-      const transporter = nodemailer.createTransport({
-        host: this.config.smtp.host,
-        port: this.config.smtp.port,
-        secure: this.config.smtp.secure,
-        auth: this.config.smtp.user
-          ? { user: this.config.smtp.user, pass: this.config.smtp.pass }
-          : undefined,
-      });
-      await transporter.sendMail({
-        from: this.config.smtp.from,
-        to: input.destination,
-        subject: 'Your CivicPulse Kolkata Login OTP',
-        text: `Your 6-digit CivicPulse Kolkata verification code is ${code}. It expires in 5 minutes.`,
-      });
+      if (this.config.brevoApiKey) {
+        const match = this.config.smtp.from.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/);
+        const sender = match
+          ? { name: match[1].trim(), email: match[2].trim() }
+          : { name: 'CivicPulse Kolkata', email: this.config.smtp.from.trim() };
+        const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': this.config.brevoApiKey,
+          },
+          body: JSON.stringify({
+            sender,
+            to: [{ email: input.destination }],
+            subject: 'Your CivicPulse Kolkata Login OTP',
+            textContent: `Your 6-digit CivicPulse Kolkata verification code is ${code}. It expires in 5 minutes.`,
+          }),
+        });
+        if (!resp.ok) {
+          throw new Error(`Brevo Email OTP failed with HTTP ${resp.status}`);
+        }
+      } else {
+        const transporter = nodemailer.createTransport({
+          host: this.config.smtp.host,
+          port: this.config.smtp.port,
+          secure: this.config.smtp.secure,
+          connectionTimeout: 5500,
+          greetingTimeout: 5500,
+          socketTimeout: 7500,
+          auth: this.config.smtp.user
+            ? { user: this.config.smtp.user, pass: this.config.smtp.pass }
+            : undefined,
+        });
+        try {
+          await transporter.sendMail({
+            from: this.config.smtp.from,
+            to: input.destination,
+            subject: 'Your CivicPulse Kolkata Login OTP',
+            text: `Your 6-digit CivicPulse Kolkata verification code is ${code}. It expires in 5 minutes.`,
+          });
+        } catch (err) {
+          if (this.config.nodeEnv === 'production') {
+            throw err;
+          }
+          console.warn('[CivicPulse OTP] SMTP blocked/failed in non-prod; falling back to devOtp:', err);
+        }
+      }
     } else if (
       this.config.otpDeliveryMode === 'twilio' &&
       input.channel === 'phone' &&

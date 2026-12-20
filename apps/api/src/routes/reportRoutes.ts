@@ -8,6 +8,11 @@ const ResolveLocationSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   accuracyMeters: z.number().nonnegative().optional(),
+  streetAddress: z.string().max(300).optional(),
+  addressText: z.string().max(400).optional(),
+  landmark: z.string().max(200).optional(),
+  locality: z.string().max(120).optional(),
+  pincode: z.string().regex(/^\d{6}$/).optional(),
 });
 
 export async function registerReportRoutes(

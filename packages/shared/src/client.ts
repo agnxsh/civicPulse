@@ -2,8 +2,10 @@ import type {
   AiAnalysisResult,
   AnalyzePhotoRequest,
   AppleAuthRequest,
+  AuthProvidersConfig,
   AuthSession,
   CreateGrievanceRequest,
+  GeoLocation,
   GoogleAuthRequest,
   GrievanceRecord,
   GuestAuthRequest,
@@ -67,6 +69,10 @@ export class CivicPulseClient {
 
   // --- Auth ---
 
+  getAuthProviders(): Promise<AuthProvidersConfig> {
+    return this.request<AuthProvidersConfig>('/api/v1/auth/providers', { method: 'GET' });
+  }
+
   authAsGuest(input: GuestAuthRequest): Promise<AuthSession> {
     return this.request<AuthSession>('/api/v1/auth/guest', {
       method: 'POST',
@@ -121,14 +127,19 @@ export class CivicPulseClient {
     latitude: number;
     longitude: number;
     accuracyMeters?: number;
-  }): Promise<import('./types.js').GeoLocation> {
+    streetAddress?: string;
+    addressText?: string;
+    landmark?: string;
+    locality?: string;
+    pincode?: string;
+  }): Promise<GeoLocation> {
     return this.request('/api/v1/location/resolve', {
       method: 'POST',
       body: JSON.stringify(input),
     });
   }
 
-  searchLocation(query: string): Promise<{ results: Array<import('./types.js').GeoLocation> }> {
+  searchLocation(query: string): Promise<{ results: Array<GeoLocation> }> {
     return this.request(`/api/v1/location/search?q=${encodeURIComponent(query)}`, {
       method: 'GET',
     });

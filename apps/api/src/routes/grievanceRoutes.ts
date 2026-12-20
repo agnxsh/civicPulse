@@ -1,11 +1,15 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { CreateGrievanceRequestSchema } from '@civicpulse/shared';
+import type { AppConfig } from '../config.js';
 import type { AuthService } from '../services/authService.js';
 import type { GrievanceSubmissionPipeline } from '../services/submission/submissionPipeline.js';
 import type { JsonStore } from '../store/jsonStore.js';
 
 export async function registerGrievanceRoutes(
   app: FastifyInstance,
+  config: AppConfig,
   authService: AuthService,
   pipeline: GrievanceSubmissionPipeline,
   store: JsonStore,
@@ -19,7 +23,6 @@ export async function registerGrievanceRoutes(
       });
     }
 
-    // Allow authenticated users OR seamless instant guest submission with fictitious name
     let user = await authService.verifyBearerToken(request.headers.authorization);
     let ephemeralGuestSession;
     if (!user) {
@@ -31,7 +34,13 @@ export async function registerGrievanceRoutes(
       user = ephemeralGuestSession.user;
     }
 
-    const record = await pipeline.submit(parsed.data, user);
+    const forwardedProto = request.headers['x-forwarded-proto'];
+    const forwardedHost = request.headers['x-forwarded-host'] || request.headers.host;
+    const proto = Array.isArray(forwardedProto) ? forwardedProto[0] : (forwardedProto || 'https');
+    const host = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+    const requestOrigin = config.publicBaseUrl || (host ? `${proto}://${host}` : undefined);
+
+    const record = await pipeline.submit(parsed.data, user, requestOrigin);
     await store.saveGrievance(record);
 
     if (ephemeralGuestSession) {
@@ -61,5 +70,30 @@ export async function registerGrievanceRoutes(
       return reply.status(404).send({ error: 'Grievance not found' });
     }
     return reply.send(record);
+  });
+
+  // Public evidence photo endpoint so WhatsApp & KMC officials can view/preview the captured photo
+  app.get('/api/v1/grievances/:id/photo', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!/^grv_[a-f0-9-]+$/i.test(id)) {
+      return reply.status(400).send({ error: 'Invalid grievance ID' });
+    }
+    const photosDir = path.resolve(config.dataDir, 'photos');
+    for (const [ext, mime] of [
+      ['jpg', 'image/jpeg'],
+      ['png', 'image/png'],
+      ['webp', 'image/webp'],
+    ] as const) {
+      const candidate = path.join(photosDir, `${id}.${ext}`);
+      try {
+        const bytes = await fs.readFile(candidate);
+        reply.header('Content-Type', mime);
+        reply.header('Cache-Control', 'public, max-age=86400');
+        return reply.send(bytes);
+      } catch {
+        // try next extension
+      }
+    }
+    return reply.status(404).send({ error: 'Photo evidence not found' });
   });
 }

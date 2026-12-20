@@ -10,6 +10,10 @@ import {
 import type { AuthService } from '../services/authService.js';
 
 export async function registerAuthRoutes(app: FastifyInstance, authService: AuthService) {
+  app.get('/api/v1/auth/providers', async () => {
+    return authService.getProvidersConfig();
+  });
+
   app.get('/api/v1/auth/fictitious-name', async () => {
     return { name: generateFictitiousKolkataName() };
   });

@@ -29,17 +29,28 @@ export function HistoryScreen({ items }: HistoryScreenProps) {
             <Text style={styles.badge}>{item.status.replace(/_/g, ' ')}</Text>
           </View>
           <Text style={styles.title}>{item.title}</Text>
+          <Text style={styles.street}>
+            {item.location.streetAddress || item.kmcPayload.communicationAddress}
+          </Text>
           <Text style={styles.meta}>
-            WARD {item.kmcPayload.wardNo} ({item.kmcPayload.borough}) //{' '}
-            {item.kmcPayload.departmentName}
+            GPS: {item.location.latitude.toFixed(5)}, {item.location.longitude.toFixed(5)} // WARD{' '}
+            {item.kmcPayload.wardNo} ({item.kmcPayload.borough})
           </Text>
           <Text style={styles.meta}>ALIAS: {item.reporterDisplayName}</Text>
           <Pressable
             style={styles.waBtn}
             onPress={() => void Linking.openURL(item.whatsappDeepLink)}
           >
-            <Text style={styles.waBtnText}>RELAY TO KMC WHATSAPP</Text>
+            <Text style={styles.waBtnText}>RELAY TO KMC WHATSAPP (PHOTO + GPS)</Text>
           </Pressable>
+          {item.mailtoFallbackUrl && (
+            <Pressable
+              style={styles.mailBtn}
+              onPress={() => void Linking.openURL(item.mailtoFallbackUrl!)}
+            >
+              <Text style={styles.mailBtnText}>SEND VIA EMAIL APP</Text>
+            </Pressable>
+          )}
         </View>
       ))}
     </ScrollView>
@@ -73,14 +84,24 @@ const styles = StyleSheet.create({
     fontFamily: MONO,
   },
   title: { fontSize: 14, fontWeight: '700', color: '#ffffff', marginTop: 3, fontFamily: MONO },
-  meta: { fontSize: 11, color: '#a1a1aa', fontFamily: MONO },
+  street: { fontSize: 11, color: '#fbbf24', fontFamily: MONO },
+  meta: { fontSize: 10, color: '#a1a1aa', fontFamily: MONO },
   waBtn: {
     marginTop: 8,
     borderWidth: 1,
     borderColor: '#f59e0b',
     backgroundColor: '#000000',
-    paddingVertical: 8,
+    paddingVertical: 9,
     alignItems: 'center',
   },
   waBtnText: { fontSize: 11, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  mailBtn: {
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: '#ef4444',
+    backgroundColor: '#450a0a',
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  mailBtnText: { fontSize: 10, fontWeight: '800', color: '#fca5a5', fontFamily: MONO },
 });

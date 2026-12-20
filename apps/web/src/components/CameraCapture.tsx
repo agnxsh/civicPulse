@@ -40,7 +40,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
     }
 
     setLocBusy(true);
-    setLocStatus('LOCKING HIGH-ACCURACY GPS & KMC WARD POLYGON...');
+    setLocStatus('LOCKING HIGH-ACCURACY GPS & STREET ADDRESS...');
 
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
@@ -54,7 +54,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
             const resolved = await apiClient.resolveLocation(coords);
             setLocation(resolved);
             setLocStatus(
-              `WARD ${resolved.wardNumber} [BR-${resolved.boroughRoman}] // ${resolved.landmark ?? resolved.locality ?? 'KOLKATA'}`,
+              `WARD ${resolved.wardNumber} [BR-${resolved.boroughRoman}]${resolved.wardMatchSource === 'polygon' ? ' • EXACT' : ''}`,
             );
             setLocBusy(false);
             resolve(resolved);
@@ -75,13 +75,9 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
             window.location.hostname !== 'localhost' &&
             window.location.hostname !== '127.0.0.1';
           if (isInsecureHttp) {
-            setLocStatus(
-              'MOBILE SAFARI REQUIRES HTTPS FOR GPS // USE EXPO GO OR ADDRESS LOOKUP',
-            );
+            setLocStatus('HTTPS REQUIRED FOR MOBILE GPS // USE ADDRESS LOOKUP');
           } else {
-            setLocStatus(
-              `GPS DENIED (${err.message}) // TAP DETECT GPS OR SEARCH LANDMARK`,
-            );
+            setLocStatus(`GPS DENIED (${err.message}) // TAP GPS LOCK OR SEARCH ADDRESS`);
           }
           resolve(undefined);
         },
@@ -95,7 +91,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
       stopCamera();
       setCameraError(null);
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setCameraError('LIVE CAMERA STREAM BLOCKED // USE NATIVE CAPTURE BUTTON BELOW.');
+        setCameraError('LIVE CAMERA STREAM BLOCKED // USE UPLOAD BUTTON BELOW.');
         return;
       }
       try {
@@ -112,8 +108,8 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
       } catch (err) {
         setCameraError(
           err instanceof Error
-            ? `OPTICS DENIED (${err.message}) // USE NATIVE CAPTURE BELOW.`
-            : 'CAMERA PERMISSION DENIED // USE NATIVE CAPTURE BELOW.',
+            ? `OPTICS DENIED (${err.message}) // USE UPLOAD BUTTON BELOW.`
+            : 'CAMERA PERMISSION DENIED // USE UPLOAD BUTTON BELOW.',
         );
       }
     },
@@ -169,9 +165,10 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
     reader.readAsDataURL(file);
   };
 
+  const exactStreet = location?.streetAddress || location?.addressText;
+
   return (
     <div className="cp-bezel relative">
-      {/* Sharp Corner Reticles */}
       <span className="pointer-events-none absolute left-0 top-0 z-10 h-3 w-3 border-l-2 border-t-2 border-red-500" />
       <span className="pointer-events-none absolute right-0 top-0 z-10 h-3 w-3 border-r-2 border-t-2 border-red-500" />
       <span className="pointer-events-none absolute bottom-0 left-0 z-10 h-3 w-3 border-b-2 border-l-2 border-amber-400" />
@@ -208,7 +205,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
             <button
               type="button"
               onClick={() => void startCamera(facingMode)}
-              className="mt-5 inline-flex items-center gap-2 border-2 border-amber-400 bg-amber-500 px-5 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black transition hover:border-white hover:bg-white"
+              className="mt-5 inline-flex min-h-[44px] items-center gap-2 border-2 border-amber-400 bg-amber-500 px-5 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black transition hover:border-white hover:bg-white"
             >
               <Camera className="h-4 w-4" />
               ENGAGE LIVE CAMERA
@@ -223,11 +220,10 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
 
         {cameraActive && (
           <>
-            {/* Center Tactical Crosshair */}
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="h-20 w-20 border border-amber-400/50" />
             </div>
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-amber-500/40 bg-black/85 p-4">
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-amber-500/40 bg-black/85 p-3.5 sm:p-4">
               <button
                 type="button"
                 onClick={() => {
@@ -235,7 +231,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
                   setFacingMode(next);
                   void startCamera(next);
                 }}
-                className="border border-white/40 bg-black px-3 py-2 text-xs font-bold uppercase text-white hover:border-amber-400 hover:text-amber-400"
+                className="border border-white/40 bg-black px-3 py-2.5 text-xs font-bold uppercase text-white hover:border-amber-400 hover:text-amber-400"
                 title="Flip camera"
               >
                 <RefreshCw className="h-4 w-4" />
@@ -244,7 +240,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
               <button
                 type="button"
                 onClick={() => void handleCaptureFrame()}
-                className="flex h-14 w-28 items-center justify-center border-2 border-red-500 bg-red-600 text-xs font-extrabold uppercase tracking-widest text-white hover:bg-amber-500 hover:border-amber-400 hover:text-black active:scale-95"
+                className="flex h-12 w-24 items-center justify-center border-2 border-red-500 bg-red-600 text-xs font-extrabold uppercase tracking-widest text-white hover:border-amber-400 hover:bg-amber-500 hover:text-black active:scale-95 sm:h-14 sm:w-28"
                 aria-label="Capture photo"
               >
                 SNAP
@@ -253,7 +249,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
               <button
                 type="button"
                 onClick={stopCamera}
-                className="border border-red-500/70 bg-black px-3 py-2 text-[11px] font-bold uppercase text-red-400 hover:bg-red-600 hover:text-white"
+                className="border border-red-500/70 bg-black px-3 py-2.5 text-[11px] font-bold uppercase text-red-400 hover:bg-red-600 hover:text-white"
               >
                 ABORT
               </button>
@@ -262,10 +258,24 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
         )}
       </div>
 
+      {/* Exact GPS Street Address + Ward Telemetry */}
       <div className="flex flex-col gap-3 border-t border-amber-500/40 bg-[#07070b] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-        <div className="flex min-w-0 items-start gap-2 text-xs leading-snug text-amber-300 sm:flex-1 sm:items-center">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-red-500 sm:mt-0" />
-          <span className="break-words">{locStatus}</span>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-red-500" />
+            <span className="break-words">{locStatus}</span>
+          </div>
+          {exactStreet && (
+            <p className="break-words pl-5 text-xs font-medium leading-snug text-white">
+              {exactStreet}
+            </p>
+          )}
+          {location && (
+            <p className="pl-5 text-[10px] uppercase tracking-wider text-zinc-400">
+              GPS: {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+              {location.accuracyMeters ? ` (±${Math.round(location.accuracyMeters)}m)` : ''}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0 sm:items-center">

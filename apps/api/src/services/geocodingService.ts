@@ -24,6 +24,7 @@ interface NominatimAddress {
   city_district?: string;
   city?: string;
   town?: string;
+  state?: string;
   postcode?: string;
 }
 
@@ -33,6 +34,31 @@ interface NominatimResponse {
   lat?: string;
   lon?: string;
   address?: NominatimAddress;
+}
+
+interface PhotonResponse {
+  features?: Array<{
+    properties?: {
+      name?: string;
+      housenumber?: string;
+      street?: string;
+      district?: string;
+      locality?: string;
+      city?: string;
+      state?: string;
+      postcode?: string;
+    };
+  }>;
+}
+
+interface BigDataCloudResponse {
+  locality?: string;
+  city?: string;
+  principalSubdivision?: string;
+  postcode?: string;
+  localityInfo?: {
+    informative?: Array<{ name?: string; description?: string; order?: number }>;
+  };
 }
 
 function extractOsmWardNumber(addr?: NominatimAddress): number | undefined {
@@ -49,11 +75,25 @@ function extractOsmWardNumber(addr?: NominatimAddress): number | undefined {
   return undefined;
 }
 
-function formatPremisesAndLandmark(
+function dedupeJoin(parts: Array<string | undefined>): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of parts) {
+    const trimmed = raw?.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out.join(', ');
+}
+
+function formatPremisesAndStreetAddress(
   data: NominatimResponse,
   wardNumber: number,
   withinKmcLimits: boolean,
-): { landmark: string; locality: string; addressText: string; pincode?: string } {
+): { streetAddress: string; landmark: string; locality: string; addressText: string; pincode?: string } {
   const addr = data.address ?? {};
   const poi =
     data.name ||
@@ -75,75 +115,157 @@ function formatPremisesAndLandmark(
     addr.city ||
     addr.town ||
     'Kolkata';
-  // Avoid duplicating "Ward 68" inside locality string if we already display ward separately
   const locality = rawLocality.replace(/^Ward\s*\d+\s*,?\s*/i, '').trim() || 'Kolkata';
+  const city = addr.city || addr.town || 'Kolkata';
+  const state = addr.state || 'West Bengal';
   const pincode = addr.postcode && /^\d{6}$/.test(addr.postcode) ? addr.postcode : undefined;
 
-  const premisesParts: string[] = [];
-  if (addr.house_number && road) {
-    premisesParts.push(`${addr.house_number}, ${road}`);
-  } else if (poi && road && poi.toLowerCase() !== road.toLowerCase()) {
-    premisesParts.push(`Near ${poi}, ${road}`);
-  } else if (poi) {
-    premisesParts.push(`Near ${poi}`);
-  } else if (road) {
-    premisesParts.push(road);
-  }
-
-  if (locality && !premisesParts.some((p) => p.toLowerCase().includes(locality.toLowerCase()))) {
-    premisesParts.push(locality);
-  }
+  const streetLine =
+    addr.house_number && road
+      ? `${addr.house_number}, ${road}`
+      : road || (poi && poi.toLowerCase() !== locality.toLowerCase() ? poi : undefined);
 
   const landmark =
-    premisesParts.join(', ') ||
+    dedupeJoin([
+      poi && (!road || poi.toLowerCase() !== road.toLowerCase()) ? `Near ${poi}` : undefined,
+      addr.house_number && road ? `${addr.house_number}, ${road}` : road,
+      locality,
+    ]) ||
     data.display_name?.split(',').slice(0, 3).join(',').trim() ||
     `Near ${locality}, Ward ${wardNumber}`;
 
-  const addressParts = [
-    landmark,
-    withinKmcLimits ? `Ward ${wardNumber}, Kolkata` : addr.city || addr.town || 'Kolkata',
-    pincode ? `West Bengal - ${pincode}` : 'West Bengal',
-  ].filter(Boolean);
+  const streetAddress =
+    dedupeJoin([
+      streetLine,
+      poi && streetLine && !streetLine.toLowerCase().includes(poi.toLowerCase()) ? poi : undefined,
+      locality,
+      withinKmcLimits ? `Ward ${wardNumber}` : undefined,
+      city,
+      pincode ? `${state} ${pincode}` : state,
+    ]) ||
+    data.display_name ||
+    `${landmark}, ${city}`;
 
   return {
+    streetAddress,
     landmark,
     locality,
-    addressText: data.display_name || addressParts.join(', '),
+    addressText: data.display_name || streetAddress,
     pincode,
   };
 }
 
+async function fetchNominatimReverse(lat: number, lng: number): Promise<NominatimResponse | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+    const resp = await fetch(url, {
+      headers: {
+        'User-Agent': 'CivicPulseKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
+        'Accept-Language': 'en',
+      },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as NominatimResponse;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchPhotonReverse(lat: number, lng: number): Promise<NominatimResponse | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  try {
+    const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=en`;
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'CivicPulseKolkata/0.2' },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as PhotonResponse;
+    const props = data.features?.[0]?.properties;
+    if (!props) return null;
+    return {
+      name: props.name,
+      address: {
+        house_number: props.housenumber,
+        road: props.street,
+        suburb: props.district || props.locality,
+        city: props.city || 'Kolkata',
+        state: props.state || 'West Bengal',
+        postcode: props.postcode,
+      },
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchBigDataCloudReverse(lat: number, lng: number): Promise<NominatimResponse | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`;
+    const resp = await fetch(url, { signal: controller.signal });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as BigDataCloudResponse;
+    return {
+      address: {
+        suburb: data.locality,
+        city: data.city || 'Kolkata',
+        state: data.principalSubdivision || 'West Bengal',
+        postcode: data.postcode,
+      },
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 /**
- * Resolves exact KMC Ward (1-144) via polygon point-in-polygon geometry AND fetches
- * premises/street/landmark details via OpenStreetMap Nominatim (zoom=18).
+ * Resolves exact KMC Ward (1-144) via polygon point-in-polygon geometry AND resolves
+ * exact street-level address via Nominatim -> Photon -> BigDataCloud fallback chain,
+ * preserving native OS street address details when supplied by iOS/Android clients.
  */
 export async function enrichKolkataLocation(raw?: GeoLocation): Promise<GeoLocation> {
   const latitude = raw?.latitude ?? 22.5656;
   const longitude = raw?.longitude ?? 88.3516;
 
   const polyMatch = lookupExactKmcWard(latitude, longitude);
-  let nominatimData: NominatimResponse | null = null;
+  let reverseData = await fetchNominatimReverse(latitude, longitude);
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
-    const resp = await fetch(url, {
-      headers: {
-        'User-Agent': 'CivicPulseKolkata/0.1 (https://github.com/civicpulse-kolkata)',
-        'Accept-Language': 'en',
-      },
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (resp.ok) {
-      nominatimData = (await resp.json()) as NominatimResponse;
+  // If Nominatim failed or returned no street/road name, try Photon for exact street name
+  if (!reverseData || (!reverseData.address?.road && !reverseData.address?.house_number)) {
+    const photon = await fetchPhotonReverse(latitude, longitude);
+    if (photon) {
+      reverseData = reverseData
+        ? {
+            ...reverseData,
+            name: reverseData.name || photon.name,
+            address: {
+              ...photon.address,
+              ...reverseData.address,
+              road: reverseData.address?.road || photon.address?.road,
+              house_number: reverseData.address?.house_number || photon.address?.house_number,
+            },
+          }
+        : photon;
     }
-  } catch {
-    // Network unreachable or Nominatim throttled; continue with exact ward polygon match.
   }
 
-  const osmWard = extractOsmWardNumber(nominatimData?.address);
+  if (!reverseData) {
+    reverseData = await fetchBigDataCloudReverse(latitude, longitude);
+  }
+
+  const osmWard = extractOsmWardNumber(reverseData?.address);
   let wardNumber: number;
   let wardMatchSource: GeoLocation['wardMatchSource'];
 
@@ -162,25 +284,30 @@ export async function enrichKolkataLocation(raw?: GeoLocation): Promise<GeoLocat
   }
 
   const borough = findBoroughByWard(wardNumber);
-  const formatted = nominatimData
-    ? formatPremisesAndLandmark(nominatimData, wardNumber, polyMatch.withinKmcLimits)
+  const formatted = reverseData
+    ? formatPremisesAndStreetAddress(reverseData, wardNumber, polyMatch.withinKmcLimits)
     : null;
 
   const locality = raw?.locality || formatted?.locality || `Ward ${wardNumber}, Kolkata`;
   const pincode = raw?.pincode || formatted?.pincode;
+  const streetAddress =
+    raw?.streetAddress ||
+    formatted?.streetAddress ||
+    `Ward ${wardNumber}, Borough ${borough.roman}, ${locality}${pincode ? ` - ${pincode}` : ''}`;
   const landmark =
     raw?.landmark ||
     formatted?.landmark ||
-    `Ward ${wardNumber}, Borough ${borough.roman}, Kolkata (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
+    streetAddress;
   const addressText =
     raw?.addressText ||
     formatted?.addressText ||
-    `${landmark}${pincode ? ` - ${pincode}` : ''}`;
+    streetAddress;
 
   return {
     latitude,
     longitude,
     accuracyMeters: raw?.accuracyMeters,
+    streetAddress,
     addressText,
     landmark,
     locality,
@@ -193,8 +320,7 @@ export async function enrichKolkataLocation(raw?: GeoLocation): Promise<GeoLocat
 }
 
 /**
- * Forward-geocodes a Kolkata street/landmark query (helpful when browser GPS is
- * blocked over HTTP or when reporting an issue from a saved photo).
+ * Forward-geocodes a Kolkata street/landmark query.
  */
 export async function searchKolkataLocations(query: string): Promise<GeoLocation[]> {
   const trimmed = query.trim();
@@ -208,7 +334,7 @@ export async function searchKolkataLocations(query: string): Promise<GeoLocation
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(searchQuery)}&addressdetails=1&limit=5&countrycodes=in`;
     const resp = await fetch(url, {
       headers: {
-        'User-Agent': 'CivicPulseKolkata/0.1 (https://github.com/civicpulse-kolkata)',
+        'User-Agent': 'CivicPulseKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
         'Accept-Language': 'en',
       },
       signal: controller.signal,
@@ -224,19 +350,22 @@ export async function searchKolkataLocations(query: string): Promise<GeoLocation
         const lng = Number.parseFloat(item.lon!);
         const polyMatch = lookupExactKmcWard(lat, lng);
         const osmWard = extractOsmWardNumber(item.address);
-        const wardNumber = polyMatch.source === 'polygon' ? polyMatch.wardNumber : (osmWard ?? polyMatch.wardNumber);
+        const wardNumber =
+          polyMatch.source === 'polygon' ? polyMatch.wardNumber : (osmWard ?? polyMatch.wardNumber);
         const borough = findBoroughByWard(wardNumber);
-        const formatted = formatPremisesAndLandmark(item, wardNumber, polyMatch.withinKmcLimits);
+        const formatted = formatPremisesAndStreetAddress(item, wardNumber, polyMatch.withinKmcLimits);
         return {
           latitude: lat,
           longitude: lng,
+          streetAddress: formatted.streetAddress,
           addressText: formatted.addressText,
           landmark: formatted.landmark,
           locality: formatted.locality,
           pincode: formatted.pincode,
           wardNumber,
           boroughRoman: borough.roman,
-          wardMatchSource: polyMatch.source === 'polygon' ? 'polygon' : osmWard ? 'osm_tag' : 'nearest_ward',
+          wardMatchSource:
+            polyMatch.source === 'polygon' ? 'polygon' : osmWard ? 'osm_tag' : 'nearest_ward',
           withinKmcLimits: polyMatch.withinKmcLimits,
         };
       });

@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -97,14 +98,37 @@ const QUICK_PRESETS: QuickPreset[] = [
   },
 ];
 
+function formatNativeAddress(geo?: Location.LocationGeocodedAddress): {
+  streetAddress?: string;
+  locality?: string;
+  pincode?: string;
+} {
+  if (!geo) return {};
+  const streetPart =
+    geo.streetNumber && geo.street
+      ? `${geo.streetNumber}, ${geo.street}`
+      : geo.street || geo.name || undefined;
+  const locality = geo.district || geo.subregion || geo.city || undefined;
+  const pincode = geo.postalCode && /^\d{6}$/.test(geo.postalCode) ? geo.postalCode : undefined;
+  const parts = [streetPart, locality, geo.city, geo.region, pincode].filter(
+    (p, i, arr) => Boolean(p) && arr.indexOf(p) === i,
+  );
+  return {
+    streetAddress: parts.length > 0 ? parts.join(', ') : undefined,
+    locality,
+    pincode,
+  };
+}
+
 export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScreenProps) {
   const cameraRef = useRef<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing, setFacing] = useState<CameraType>('back');
 
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  const [photoLocalUri, setPhotoLocalUri] = useState<string | null>(null);
   const [location, setLocation] = useState<GeoLocation | undefined>(undefined);
-  const [locLabel, setLocLabel] = useState('ACQUIRING GPS & KMC WARD...');
+  const [locHeader, setLocHeader] = useState('ACQUIRING GPS & KMC WARD...');
   const [locBusy, setLocBusy] = useState(false);
 
   const [analyzing, setAnalyzing] = useState(false);
@@ -118,6 +142,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
   const [subcategory, setSubcategory] = useState(KMC_DEPARTMENTS.ROADS.subcategories[0]);
   const [severity, setSeverity] = useState<Severity>('medium');
   const [wardNumber, setWardNumber] = useState('46');
+  const [streetAddress, setStreetAddress] = useState('');
   const [landmark, setLandmark] = useState('');
   const [guestName, setGuestName] = useState(() => generateFictitiousKolkataName());
   const [preferEmailFallback, setPreferEmailFallback] = useState(false);
@@ -128,33 +153,48 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        setLocLabel('GPS DENIED // TAP TO RETRY OR EDIT WARD');
+        setLocHeader('GPS DENIED // TAP TO RETRY OR EDIT WARD');
         return undefined;
       }
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
+
+      // Use native iOS CLGeocoder / Android Geocoder for street-number accuracy alongside KMC 144-ward polygon
+      const nativeGeo = await Location.reverseGeocodeAsync({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+      })
+        .then((arr) => formatNativeAddress(arr[0]))
+        .catch(() => ({} as ReturnType<typeof formatNativeAddress>));
+
       const coords = {
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
         accuracyMeters: pos.coords.accuracy ?? undefined,
+        ...nativeGeo,
       };
+
       try {
         const resolved = await mobileApiClient.resolveLocation(coords);
         setLocation(resolved);
         if (resolved.wardNumber) setWardNumber(String(resolved.wardNumber));
+        if (resolved.streetAddress || resolved.addressText) {
+          setStreetAddress(resolved.streetAddress || resolved.addressText || '');
+        }
         if (resolved.landmark) setLandmark(resolved.landmark);
-        setLocLabel(
-          `WARD ${resolved.wardNumber} [BR-${resolved.boroughRoman}] // ${resolved.landmark ?? resolved.locality ?? 'KOLKATA'}`,
+        setLocHeader(
+          `WARD ${resolved.wardNumber} [BR-${resolved.boroughRoman}]${resolved.wardMatchSource === 'polygon' ? ' • EXACT' : ''}`,
         );
         return resolved;
       } catch {
         setLocation(coords);
-        setLocLabel(`GPS LOCK // ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`);
+        if (coords.streetAddress) setStreetAddress(coords.streetAddress);
+        setLocHeader(`GPS LOCK // ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`);
         return coords;
       }
     } catch {
-      setLocLabel('GPS TIMEOUT // TAP TO RETRY');
+      setLocHeader('GPS TIMEOUT // TAP TO RETRY');
       return undefined;
     } finally {
       setLocBusy(false);
@@ -168,19 +208,20 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
   const applyPreset = (preset: QuickPreset) => {
     const parsedWard = Math.min(144, Math.max(1, Number.parseInt(wardNumber, 10) || 46));
     const borough = findBoroughByWard(parsedWard);
-    const place = landmark.trim() || location?.locality || 'Kolkata';
+    const place = landmark.trim() || streetAddress.trim() || location?.locality || 'Kolkata';
     const dept = KMC_DEPARTMENTS[preset.departmentCode];
     setDepartmentCode(preset.departmentCode);
     setSubcategory(preset.subcategory);
     setSeverity(preset.severity);
     setTitle(`${preset.headlinePrefix} at ${place}`.slice(0, 140));
     setDescription(
-      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${place} (Ward ${parsedWard}, Borough ${borough.roman}). Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
+      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${streetAddress || place} (Ward ${parsedWard}, Borough ${borough.roman}). Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
     );
   };
 
-  const analyzeCaptured = async (dataUrl: string) => {
+  const analyzeCaptured = async (dataUrl: string, localUri?: string) => {
     setPhotoDataUrl(dataUrl);
+    setPhotoLocalUri(localUri ?? null);
     setReceipt(null);
     setNoProblemNotice(null);
     setAnalyzing(true);
@@ -197,6 +238,11 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         setLocation(result.suggestedLocation);
         if (result.suggestedLocation.wardNumber) {
           setWardNumber(String(result.suggestedLocation.wardNumber));
+        }
+        if (result.suggestedLocation.streetAddress || result.suggestedLocation.addressText) {
+          setStreetAddress(
+            result.suggestedLocation.streetAddress || result.suggestedLocation.addressText || '',
+          );
         }
         if (result.suggestedLocation.landmark) {
           setLandmark(result.suggestedLocation.landmark);
@@ -234,7 +280,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         quality: 0.72,
       });
       if (pic?.base64) {
-        await analyzeCaptured(`data:image/jpeg;base64,${pic.base64}`);
+        await analyzeCaptured(`data:image/jpeg;base64,${pic.base64}`, pic.uri);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to capture photo');
@@ -248,7 +294,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
       quality: 0.72,
     });
     if (!result.canceled && result.assets[0]?.base64) {
-      await analyzeCaptured(`data:image/jpeg;base64,${result.assets[0].base64}`);
+      await analyzeCaptured(`data:image/jpeg;base64,${result.assets[0].base64}`, result.assets[0].uri);
     }
   };
 
@@ -278,8 +324,9 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         location: {
           latitude: location?.latitude ?? 22.5656,
           longitude: location?.longitude ?? 88.3516,
-          addressText: location?.addressText,
-          landmark: landmark || undefined,
+          streetAddress: streetAddress.trim() || undefined,
+          addressText: streetAddress.trim() || location?.addressText,
+          landmark: landmark.trim() || undefined,
           locality: location?.locality,
           pincode: location?.pincode,
           wardNumber: wardNum,
@@ -301,20 +348,44 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     }
   };
 
+  const handleNativeSharePhoto = async (record: GrievanceRecord) => {
+    const message = record.whatsappMessage || `${record.title} (${record.trackingNumber})`;
+    try {
+      await Share.share({
+        title: `KMC Grievance ${record.trackingNumber}`,
+        message,
+        ...(Platform.OS === 'ios' && photoLocalUri ? { url: photoLocalUri } : {}),
+      });
+    } catch {
+      void Linking.openURL(record.whatsappDeepLink);
+    }
+  };
+
   const reset = () => {
     setPhotoDataUrl(null);
+    setPhotoLocalUri(null);
     setReceipt(null);
     setNoProblemNotice(null);
     setError(null);
   };
 
   if (receipt) {
+    const anySucceeded = receipt.attempts.some((a) => a.success);
     return (
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.receiptCard}>
           <Text style={styles.receiptBadge}>{receipt.status.replace(/_/g, ' ').toUpperCase()}</Text>
-          <Text style={styles.receiptTitle}>DISPATCH CONFIRMED</Text>
+          <Text style={styles.receiptTitle}>
+            {anySucceeded ? 'CONFIRMATION // DISPATCHED' : 'CONFIRMATION // REPORT LOGGED'}
+          </Text>
           <Text style={styles.receiptRef}>REF: {receipt.trackingNumber}</Text>
+          {photoDataUrl && <Image source={{ uri: photoDataUrl }} style={styles.receiptThumb} />}
+          <Text style={styles.metaText}>
+            ADDRESS: {receipt.location.streetAddress || receipt.kmcPayload.communicationAddress}
+          </Text>
+          <Text style={styles.metaText}>
+            GPS: {receipt.location.latitude.toFixed(6)}, {receipt.location.longitude.toFixed(6)}
+          </Text>
           <Text style={styles.metaText}>
             WARD {receipt.kmcPayload.wardNo} ({receipt.kmcPayload.borough}) //{' '}
             {receipt.kmcPayload.departmentName}
@@ -325,25 +396,38 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
             {receipt.isFictitiousReporter ? ' [GUEST]' : ''}
           </Text>
 
-          <Text style={styles.sectionHeader}>DELIVERY TRAIL (PORTAL &rarr; SMTP FALLBACK)</Text>
+          <Text style={styles.sectionHeader}>DELIVERY TRAIL (PORTAL &rarr; EMAIL)</Text>
           {receipt.attempts.map((a, idx) => (
             <View key={`${a.channel}-${idx}`} style={styles.attemptCard}>
               <Text style={styles.attemptChannel}>
-                {a.channel.toUpperCase()} — {a.success ? '[OK]' : '[FALLBACK]'}
+                {a.channel.toUpperCase()} — {a.success ? '[DELIVERED]' : '[USE BACKUP BELOW]'}
               </Text>
               <Text style={styles.attemptMsg}>{a.message}</Text>
               {a.fallbackReason && <Text style={styles.attemptReason}>{a.fallbackReason}</Text>}
             </View>
           ))}
 
+          <Pressable style={styles.amberBtn} onPress={() => void handleNativeSharePhoto(receipt)}>
+            <Text style={styles.amberBtnText}>SHARE PHOTO + GPS TO WHATSAPP</Text>
+          </Pressable>
+
           <Pressable
-            style={styles.amberBtn}
+            style={styles.secondaryBtn}
             onPress={() => void Linking.openURL(receipt.whatsappDeepLink)}
           >
-            <Text style={styles.amberBtnText}>
-              RELAY TO KMC WHATSAPP ({KOLKATA_CIVIC_CONTACTS.kmcWhatsAppDisplay})
+            <Text style={styles.secondaryBtnText}>
+              KMC WHATSAPP ({KOLKATA_CIVIC_CONTACTS.kmcWhatsAppDisplay})
             </Text>
           </Pressable>
+
+          {receipt.mailtoFallbackUrl && (
+            <Pressable
+              style={styles.redBtn}
+              onPress={() => void Linking.openURL(receipt.mailtoFallbackUrl!)}
+            >
+              <Text style={styles.redBtnText}>SEND VIA EMAIL APP</Text>
+            </Pressable>
+          )}
 
           <Pressable style={styles.secondaryBtn} onPress={reset}>
             <Text style={styles.secondaryBtnText}>NEW CAPTURE</Text>
@@ -385,9 +469,19 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
           <View style={styles.cameraOverlayTop}>
             <Pressable style={styles.gpsPillBtn} onPress={() => void detectCurrentLocation()}>
-              <Text style={styles.gpsPill} numberOfLines={2}>
-                {locBusy ? 'LOCKING GPS & WARD POLYGON...' : locLabel}
+              <Text style={styles.gpsPill} numberOfLines={1}>
+                {locBusy ? 'LOCKING GPS & STREET ADDRESS...' : locHeader}
               </Text>
+              {(location?.streetAddress || location?.addressText) && (
+                <Text style={styles.gpsStreetText} numberOfLines={2}>
+                  {location.streetAddress || location.addressText}
+                </Text>
+              )}
+              {location && (
+                <Text style={styles.gpsCoordsText}>
+                  {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+                </Text>
+              )}
             </Pressable>
           </View>
 
@@ -424,7 +518,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <Pressable style={styles.secondaryBtn} onPress={() => void detectCurrentLocation()}>
           <Text style={styles.secondaryBtnText}>
-            {locBusy ? 'RESOLVING GPS...' : 'GPS LOCK // WARD'}
+            {locBusy ? 'RESOLVING GPS...' : 'GPS LOCK // ADDRESS'}
           </Text>
         </Pressable>
         <Pressable style={styles.retakeBtn} onPress={reset}>
@@ -435,7 +529,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
       {analyzing ? (
         <View style={styles.analyzingBox}>
           <ActivityIndicator color="#f59e0b" />
-          <Text style={styles.analyzingText}>INSPECTING EVIDENCE &amp; KMC WARD...</Text>
+          <Text style={styles.analyzingText}>INSPECTING EVIDENCE &amp; STREET ADDRESS...</Text>
         </View>
       ) : (
         <View style={styles.formCard}>
@@ -483,6 +577,40 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
             </View>
           )}
 
+          <Text style={styles.label}>EXACT STREET ADDRESS</Text>
+          <TextInput
+            style={styles.input}
+            value={streetAddress}
+            onChangeText={setStreetAddress}
+            placeholder="Street no., road, locality, Kolkata PIN"
+            placeholderTextColor="#71717a"
+          />
+
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>
+                WARD {location?.wardMatchSource === 'polygon' ? '[EXACT]' : '[1-144]'}
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={wardNumber}
+                onChangeText={setWardNumber}
+                keyboardType="number-pad"
+                placeholderTextColor="#71717a"
+              />
+            </View>
+            <View style={{ flex: 2 }}>
+              <Text style={styles.label}>PREMISES / LANDMARK</Text>
+              <TextInput
+                style={styles.input}
+                value={landmark}
+                onChangeText={setLandmark}
+                placeholder="Nearest crossing or landmark"
+                placeholderTextColor="#71717a"
+              />
+            </View>
+          </View>
+
           <Text style={styles.label}>PROBLEM HEADLINE</Text>
           <TextInput
             style={styles.input}
@@ -519,31 +647,6 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
             </View>
           </ScrollView>
 
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>
-                WARD {location?.wardMatchSource === 'polygon' ? '[EXACT]' : '[1-144]'}
-              </Text>
-              <TextInput
-                style={styles.input}
-                value={wardNumber}
-                onChangeText={setWardNumber}
-                keyboardType="number-pad"
-                placeholderTextColor="#71717a"
-              />
-            </View>
-            <View style={{ flex: 2 }}>
-              <Text style={styles.label}>PREMISES / LANDMARK</Text>
-              <TextInput
-                style={styles.input}
-                value={landmark}
-                onChangeText={setLandmark}
-                placeholder="Street, premises no., or landmark"
-                placeholderTextColor="#71717a"
-              />
-            </View>
-          </View>
-
           <Text style={styles.label}>FORMAL DESCRIPTION</Text>
           <TextInput
             style={[styles.input, { minHeight: 90, textAlignVertical: 'top' }]}
@@ -559,7 +662,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
               BOROUGH {borough.roman} // WARD {parsedWard}
             </Text>
             <Text style={styles.routingMeta}>
-              PORTAL &rarr; FALLBACK SMTP: {emails.join(', ')}
+              PORTAL &rarr; FALLBACK EMAIL: {emails.join(', ')}
             </Text>
             <View style={[styles.row, { justifyContent: 'space-between', marginTop: 8 }]}>
               <Text style={styles.routingMeta}>BYPASS PORTAL (DIRECT EMAIL)</Text>
@@ -600,18 +703,31 @@ const styles = StyleSheet.create({
   camera: { flex: 1, justifyContent: 'space-between' },
   cameraOverlayTop: { paddingTop: 14, paddingHorizontal: 14, alignItems: 'center' },
   gpsPillBtn: {
-    backgroundColor: 'rgba(5, 5, 7, 0.88)',
+    backgroundColor: 'rgba(5, 5, 7, 0.9)',
     borderWidth: 1,
     borderColor: '#f59e0b',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    maxWidth: '96%',
+    paddingVertical: 8,
+    width: '100%',
+    gap: 2,
   },
   gpsPill: {
     color: '#fbbf24',
     fontSize: 11,
     textAlign: 'center',
-    fontWeight: '700',
+    fontWeight: '800',
+    fontFamily: MONO,
+  },
+  gpsStreetText: {
+    color: '#ffffff',
+    fontSize: 11,
+    textAlign: 'center',
+    fontFamily: MONO,
+  },
+  gpsCoordsText: {
+    color: '#a1a1aa',
+    fontSize: 9,
+    textAlign: 'center',
     fontFamily: MONO,
   },
   crosshairBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -659,6 +775,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     borderWidth: 1,
     borderColor: '#f59e0b',
+  },
+  receiptThumb: {
+    width: '100%',
+    height: 150,
+    borderWidth: 1,
+    borderColor: '#f59e0b',
+    backgroundColor: '#000000',
   },
   retakeBtn: {
     borderWidth: 1,
@@ -772,7 +895,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#f59e0b',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
     backgroundColor: '#000000',
     alignItems: 'center',
   },
@@ -797,11 +920,11 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   receiptTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#ffffff',
     fontFamily: MONO,
-    letterSpacing: 1.2,
+    letterSpacing: 1,
   },
   receiptRef: { fontSize: 13, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
   metaText: { fontSize: 12, color: '#e4e4e7', fontFamily: MONO },
