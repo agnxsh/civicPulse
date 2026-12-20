@@ -365,7 +365,7 @@ export async function generateCivicPulseBanner(
 
   // 4. Evidence Photo Frame (center-cropped cover)
   const photoY = headerY + headerH + 28;
-  const photoH = format === 'story' ? 1020 : 660;
+  const photoH = 660;
 
   ctx.fillStyle = '#000000';
   ctx.fillRect(innerX, photoY, innerW, photoH);
@@ -429,12 +429,12 @@ export async function generateCivicPulseBanner(
   ctx.fillText(input.trackingNumber ? 'REPORTED ISSUE' : 'SPOTTED CIVIC ISSUE', innerX + 32, infoY + 40);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = `800 ${format === 'story' ? 34 : 30}px ${MONO}`;
-  const headlineLines = wrapLines(ctx, headline, innerW - 64, format === 'story' ? 3 : 2);
-  let cursorY = infoY + (format === 'story' ? 88 : 82);
+  ctx.font = `800 30px ${MONO}`;
+  const headlineLines = wrapLines(ctx, headline, innerW - 64, 2);
+  let cursorY = infoY + 82;
   for (const line of headlineLines) {
     ctx.fillText(line, innerX + 32, cursorY);
-    cursorY += format === 'story' ? 44 : 40;
+    cursorY += 40;
   }
 
   const divY = cursorY + 8;
