@@ -475,8 +475,22 @@ export function GrievanceWorkflow({
 
         {(captured?.imageBase64 || receipt.photoUrl) && (
           <ShareBannerPanel
-            record={receipt}
+            data={{
+              trackingNumber: receipt.trackingNumber,
+              title: receipt.title,
+              description: receipt.description,
+              departmentCode: receipt.departmentCode,
+              departmentName: receipt.kmcPayload.departmentName,
+              severity: receipt.severity,
+              wardNumber: receipt.kmcPayload.wardNo,
+              boroughLabel: receipt.kmcPayload.borough,
+              locality: receipt.location.locality,
+              latitude: receipt.location.latitude,
+              longitude: receipt.location.longitude,
+              createdAt: receipt.createdAt,
+            }}
             imageSource={captured?.imageBase64 || receipt.photoUrl!}
+            defaultExpanded={true}
           />
         )}
 
@@ -571,11 +585,6 @@ export function GrievanceWorkflow({
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-400">
                       <Sparkles className="h-4 w-4 text-red-500" />
                       KOLKATA GRIEVANCE PACKET
-                      {analysis && (
-                        <span className="border border-white/30 bg-black px-2 py-0.5 text-[10px] text-white">
-                          ENGINE: {analysis.aiProviderUsed}
-                        </span>
-                      )}
                     </div>
                     {!session && (
                       <button
@@ -587,6 +596,24 @@ export function GrievanceWorkflow({
                       </button>
                     )}
                   </div>
+
+                  {/* Share CivicPulse Banner right after taking the snap (before submitting!) */}
+                  <ShareBannerPanel
+                    data={{
+                      title: title || `Civic Issue in Ward ${wardNumber}`,
+                      description,
+                      departmentCode,
+                      departmentName: KMC_DEPARTMENTS[departmentCode].kmcPortalLabel,
+                      severity,
+                      wardNumber,
+                      boroughLabel: `Borough ${borough.roman}`,
+                      locality: resolvedLocation?.locality || landmark,
+                      latitude: resolvedLocation?.latitude ?? captured.location?.latitude ?? 22.5656,
+                      longitude: resolvedLocation?.longitude ?? captured.location?.longitude ?? 88.3516,
+                    }}
+                    imageSource={captured.imageBase64}
+                    defaultExpanded={false}
+                  />
 
                   {analysis && analysis.problemDetected === false && (
                     <div

@@ -1,6 +1,21 @@
-import type { GrievanceRecord } from '@civicpulse/shared';
+import { KMC_DEPARTMENTS, findBoroughByWard, type KmcDepartmentCode, type Severity } from '@civicpulse/shared';
 
 export type BannerFormat = 'feed' | 'story';
+
+export interface BannerShareInput {
+  trackingNumber?: string;
+  title: string;
+  description?: string;
+  departmentCode: KmcDepartmentCode;
+  departmentName?: string;
+  severity: Severity;
+  wardNumber: number;
+  boroughLabel?: string;
+  locality?: string;
+  latitude: number;
+  longitude: number;
+  createdAt?: string;
+}
 
 export interface GeneratedBanner {
   dataUrl: string;
@@ -15,25 +30,31 @@ export interface GeneratedBanner {
  * Formats a privacy-safe approximate Kolkata location for public social sharing
  * (locality + KMC Ward/Borough + ~1 km rounded coordinates, hiding exact house numbers).
  */
-export function formatApproxLocation(record: GrievanceRecord): string {
+export function formatApproxLocation(input: BannerShareInput): string {
+  const borough = input.boroughLabel || `Borough ${findBoroughByWard(input.wardNumber).roman}`;
   const locality =
-    record.location.locality?.replace(/^Ward\s*\d+\s*,?\s*/i, '').trim() ||
-    record.kmcPayload.borough;
-  const ward = `Ward ${record.kmcPayload.wardNo} (${record.kmcPayload.borough})`;
-  const approxLat = record.location.latitude.toFixed(2);
-  const approxLng = record.location.longitude.toFixed(2);
+    input.locality?.replace(/^Ward\s*\d+\s*,?\s*/i, '').trim() || borough;
+  const ward = `Ward ${input.wardNumber} (${borough})`;
+  const approxLat = input.latitude.toFixed(2);
+  const approxLng = input.longitude.toFixed(2);
   return `${locality}, ${ward}, Kolkata (~${approxLat}°N, ${approxLng}°E)`;
 }
 
-export function buildSocialShareCaption(record: GrievanceRecord): string {
-  const approx = formatApproxLocation(record);
+export function buildSocialShareCaption(input: BannerShareInput): string {
+  const approx = formatApproxLocation(input);
+  const deptName = input.departmentName || KMC_DEPARTMENTS[input.departmentCode].kmcPortalLabel;
+  const headline = input.title.trim() || `Civic infrastructure issue in Ward ${input.wardNumber}`;
+  const refLine = input.trackingNumber
+    ? `🏛️ Reported to: KMC ${deptName} (Ref: ${input.trackingNumber})`
+    : `🏛️ Tagged Authority: KMC ${deptName}`;
+
   return [
-    `🚨 ${record.title}`,
+    `🚨 ${headline}`,
     `📍 Approx Location: ${approx}`,
-    `🏛️ Reported to: KMC ${record.kmcPayload.departmentName} (Ref: ${record.trackingNumber})`,
+    refLine,
     '',
-    'Reported via CivicPulse Kolkata — Made with love in 🇮🇳 by Torsion Labs.',
-    `#CivicPulseKolkata #Kolkata #KMC #Ward${record.kmcPayload.wardNo} #TorsionLabs`,
+    'Captured via CivicPulse Kolkata — Made with love in 🇮🇳 by Torsion Labs.',
+    `#CivicPulseKolkata #Kolkata #KMC #Ward${input.wardNumber} #TorsionLabs`,
   ].join('\n');
 }
 
@@ -53,7 +74,7 @@ function wrapLines(
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -81,13 +102,16 @@ function wrapLines(
 }
 
 export async function generateCivicPulseBanner(
-  record: GrievanceRecord,
+  input: BannerShareInput,
   imageSource: string,
   format: BannerFormat = 'feed',
 ): Promise<GeneratedBanner> {
   const width = 1080;
   const height = format === 'story' ? 1920 : 1350;
-  const approxLocation = formatApproxLocation(record);
+  const approxLocation = formatApproxLocation(input);
+  const borough = input.boroughLabel || `Borough ${findBoroughByWard(input.wardNumber).roman}`;
+  const deptName = input.departmentName || KMC_DEPARTMENTS[input.departmentCode].kmcPortalLabel;
+  const headline = input.title.trim() || `Civic Issue Spotted in Ward ${input.wardNumber}`;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -150,28 +174,29 @@ export async function generateCivicPulseBanner(
   ctx.lineWidth = 2;
   ctx.strokeRect(innerX, headerY, innerW, headerH);
 
-  // Red LIVE tag
   ctx.fillStyle = '#dc2626';
   ctx.fillRect(innerX + 24, headerY + 22, 168, 34);
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 18px ${MONO}`;
   ctx.fillText('● CIVIC ALERT', innerX + 38, headerY + 45);
 
-  // Brand title
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 38px ${MONO}`;
   ctx.fillText('CIVICPULSE', innerX + 24, headerY + 104);
   ctx.fillStyle = '#f59e0b';
   ctx.fillText(' // KOLKATA', innerX + 272, headerY + 104);
 
-  // Right side Ward + Ref
   ctx.textAlign = 'right';
   ctx.fillStyle = '#f59e0b';
   ctx.font = `800 22px ${MONO}`;
-  ctx.fillText(`WARD ${record.kmcPayload.wardNo} · ${record.kmcPayload.borough.toUpperCase()}`, innerX + innerW - 24, headerY + 52);
+  ctx.fillText(`WARD ${input.wardNumber} · ${borough.toUpperCase()}`, innerX + innerW - 24, headerY + 52);
   ctx.fillStyle = '#e4e4e7';
   ctx.font = `700 18px ${MONO}`;
-  ctx.fillText(`REF: ${record.trackingNumber}`, innerX + innerW - 24, headerY + 96);
+  ctx.fillText(
+    input.trackingNumber ? `REF: ${input.trackingNumber}` : 'CITIZEN SPOTLIGHT',
+    innerX + innerW - 24,
+    headerY + 96,
+  );
   ctx.textAlign = 'left';
 
   // 4. Evidence Photo Frame (center-cropped cover)
@@ -195,7 +220,6 @@ export async function generateCivicPulseBanner(
     ctx.clip();
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-    // Subtle bottom gradient vignette over photo for badge contrast
     const grad = ctx.createLinearGradient(0, photoY + photoH - 130, 0, photoY + photoH);
     grad.addColorStop(0, 'rgba(5, 5, 7, 0)');
     grad.addColorStop(1, 'rgba(5, 5, 7, 0.85)');
@@ -210,18 +234,16 @@ export async function generateCivicPulseBanner(
     ctx.fillText('EVIDENCE IMAGE ATTACHED', innerX + 36, photoY + photoH / 2);
   }
 
-  // Photo sharp amber bezel + tactical corner marks
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 3;
   ctx.strokeRect(innerX, photoY, innerW, photoH);
 
-  // Department + Severity stamp over bottom-left of photo
-  const stampText = `${record.severity.toUpperCase()} // ${record.kmcPayload.departmentName.toUpperCase()}`;
+  const stampText = `${input.severity.toUpperCase()} // ${deptName.toUpperCase()}`;
   ctx.font = `800 20px ${MONO}`;
   const stampW = Math.min(innerW - 40, ctx.measureText(stampText).width + 36);
-  ctx.fillStyle = record.severity === 'critical' || record.severity === 'high' ? '#dc2626' : '#f59e0b';
+  ctx.fillStyle = input.severity === 'critical' || input.severity === 'high' ? '#dc2626' : '#f59e0b';
   ctx.fillRect(innerX + 20, photoY + photoH - 64, stampW, 44);
-  ctx.fillStyle = record.severity === 'critical' || record.severity === 'high' ? '#ffffff' : '#000000';
+  ctx.fillStyle = input.severity === 'critical' || input.severity === 'high' ? '#ffffff' : '#000000';
   ctx.fillText(stampText, innerX + 38, photoY + photoH - 35);
 
   // 5. Problem Headline & Approx Location Telemetry Panel
@@ -235,24 +257,22 @@ export async function generateCivicPulseBanner(
   ctx.lineWidth = 2;
   ctx.strokeRect(innerX, infoY, innerW, infoH);
 
-  // Left vertical red accent bar
   ctx.fillStyle = '#ef4444';
   ctx.fillRect(innerX, infoY, 8, infoH);
 
   ctx.fillStyle = '#f59e0b';
   ctx.font = `800 18px ${MONO}`;
-  ctx.fillText('REPORTED ISSUE', innerX + 32, infoY + 40);
+  ctx.fillText(input.trackingNumber ? 'REPORTED ISSUE' : 'SPOTTED CIVIC ISSUE', innerX + 32, infoY + 40);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${format === 'story' ? 34 : 30}px ${MONO}`;
-  const headlineLines = wrapLines(ctx, record.title, innerW - 64, format === 'story' ? 3 : 2);
+  const headlineLines = wrapLines(ctx, headline, innerW - 64, format === 'story' ? 3 : 2);
   let cursorY = infoY + (format === 'story' ? 88 : 82);
   for (const line of headlineLines) {
     ctx.fillText(line, innerX + 32, cursorY);
     cursorY += format === 'story' ? 44 : 40;
   }
 
-  // Divider
   const divY = cursorY + 8;
   ctx.strokeStyle = 'rgba(245, 158, 11, 0.4)';
   ctx.lineWidth = 1.5;
@@ -261,7 +281,6 @@ export async function generateCivicPulseBanner(
   ctx.lineTo(innerX + innerW - 32, divY);
   ctx.stroke();
 
-  // Approx Location (privacy-safe)
   ctx.fillStyle = '#f59e0b';
   ctx.font = `800 18px ${MONO}`;
   ctx.fillText('APPROX LOCATION (PRIVACY-SAFE)', innerX + 32, divY + 38);
@@ -275,10 +294,10 @@ export async function generateCivicPulseBanner(
     locY += 34;
   }
 
-  if (format === 'story') {
+  if (format === 'story' && input.description?.trim()) {
     ctx.fillStyle = '#a1a1aa';
     ctx.font = `700 20px ${MONO}`;
-    const descLines = wrapLines(ctx, record.description, innerW - 64, 3);
+    const descLines = wrapLines(ctx, input.description, innerW - 64, 3);
     let descY = locY + 26;
     for (const line of descLines) {
       ctx.fillText(line, innerX + 32, descY);
@@ -302,14 +321,19 @@ export async function generateCivicPulseBanner(
   ctx.font = `800 18px ${MONO}`;
   ctx.fillText('REPORT CIVIC ISSUES', innerX + innerW - 26, footerY + 36);
   ctx.font = `700 16px ${MONO}`;
-  ctx.fillText(new Date(record.createdAt).toLocaleDateString('en-IN'), innerX + innerW - 26, footerY + 66);
+  ctx.fillText(
+    new Date(input.createdAt || Date.now()).toLocaleDateString('en-IN'),
+    innerX + innerW - 26,
+    footerY + 66,
+  );
   ctx.textAlign = 'left';
 
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode banner PNG'))), 'image/png');
   });
-  const file = new File([blob], `civicpulse-${record.trackingNumber}-${format}.png`, {
+  const slug = input.trackingNumber || `ward${input.wardNumber}`;
+  const file = new File([blob], `civicpulse-${slug}-${format}.png`, {
     type: 'image/png',
   });
 
