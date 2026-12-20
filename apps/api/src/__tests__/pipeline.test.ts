@@ -2,9 +2,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  KOLKATA_NAME_POOLS,
   buildFormalGrievanceEmail,
   estimateKolkataWardFromCoords,
   findBoroughByWard,
+  generateFictitiousKolkataName,
   resolveAuthorityEmails,
 } from '@civicpulse/shared';
 import { buildApp } from '../app.js';
@@ -42,6 +44,17 @@ describe('Kolkata Civic Directory & Formatters', () => {
     expect(gariahat.withinKmcLimits).toBe(true);
     expect(gariahat.wardNumber).toBe(68);
     expect(gariahat.borough.roman).toBe('VIII');
+  });
+
+  it('generates community-consistent Bengali, Marwari, Gujarati, Sindhi, and Muslim names', () => {
+    for (let i = 0; i < 150; i += 1) {
+      const full = generateFictitiousKolkataName();
+      const [first, last] = full.split(' ');
+      const matchingPool = KOLKATA_NAME_POOLS.find(
+        (p) => p.firstNames.includes(first) && p.lastNames.includes(last),
+      );
+      expect(matchingPool).toBeDefined();
+    }
   });
 
   it('routes Building complaints to dg_bldg@kmcgov.in + borough building engineer', () => {

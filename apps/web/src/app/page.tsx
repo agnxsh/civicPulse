@@ -5,6 +5,7 @@ import type { AuthSession, GrievanceRecord } from '@civicpulse/shared';
 import { Camera, History, LogOut, ShieldAlert, Terminal, UserCheck } from 'lucide-react';
 import { AuthModal } from '@/components/AuthModal';
 import { GrievanceWorkflow } from '@/components/GrievanceWorkflow';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 import { ReportHistory } from '@/components/ReportHistory';
 import { apiClient, getStoredSession, saveStoredSession } from '@/lib/api';
 
@@ -97,6 +98,8 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5 sm:px-6 sm:py-7">
+        <InstallAppBanner />
+
         <div className="mb-5 grid grid-cols-2 gap-1 border border-amber-500/60 bg-black p-1">
           <button
             type="button"

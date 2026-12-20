@@ -539,7 +539,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
         {tab === 'oauth' && (
           <div className="space-y-3">
-            {googleClientId ? (
+            {googleClientId && (
               <div className="space-y-1.5">
                 <div
                   ref={googleBtnRef}
@@ -547,26 +547,13 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 />
                 {!googleBtnReady && (
                   <p className="text-center text-[10px] uppercase text-amber-400">
-                    LOADING GOOGLE IDENTITY SDK...
+                    LOADING GOOGLE SIGN-IN...
                   </p>
                 )}
               </div>
-            ) : (
-              <div className="border border-amber-500/50 bg-black p-3 text-xs">
-                <p className="font-bold uppercase text-amber-400">
-                  GOOGLE SIGN-IN // NEEDS GOOGLE_WEB_CLIENT_ID
-                </p>
-                <p className="mt-1 break-words text-[11px] text-zinc-400">
-                  Set <code className="text-white">GOOGLE_WEB_CLIENT_ID</code> in Railway and add{' '}
-                  <code className="break-all text-amber-300">
-                    {typeof window !== 'undefined' ? window.location.origin : ''}
-                  </code>{' '}
-                  to Authorized JavaScript Origins in Google Cloud Console.
-                </p>
-              </div>
             )}
 
-            {appleClientId ? (
+            {appleClientId && (
               <button
                 type="button"
                 onClick={handleAppleSignIn}
@@ -575,21 +562,35 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               >
                 {busy ? 'CONNECTING APPLE...' : 'CONTINUE WITH APPLE'}
               </button>
-            ) : (
-              <div className="border border-white/25 bg-black p-3 text-xs">
-                <p className="font-bold uppercase text-zinc-300">
-                  SIGN IN WITH APPLE // NEEDS APPLE_WEB_CLIENT_ID
-                </p>
-                <p className="mt-1 text-[11px] text-zinc-400">
-                  Set <code className="text-white">APPLE_WEB_CLIENT_ID</code> (Apple Services ID) in
-                  Railway for Web, or use native Sign in with Apple on the iOS app.
-                </p>
-              </div>
             )}
 
-            <p className="text-center text-[10px] uppercase tracking-wider text-zinc-500">
-              TOKENS VERIFIED AGAINST GOOGLE &amp; APPLE JWKS
-            </p>
+            {!googleClientId && !appleClientId && (
+              <div className="space-y-3 border border-amber-500/50 bg-black p-4 text-center">
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  GOOGLE &amp; APPLE SIGN-IN // COMING SOON
+                </p>
+                <p className="text-[11px] leading-relaxed text-zinc-300">
+                  Use <strong className="text-white">GUEST ALIAS</strong> for instant anonymous
+                  reporting or verify via <strong className="text-white">OTP</strong> right now.
+                </p>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTab('guest')}
+                    className="min-h-[40px] border-2 border-amber-400 bg-amber-500 text-[11px] font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white"
+                  >
+                    USE GUEST ALIAS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('otp')}
+                    className="min-h-[40px] border border-white/40 bg-black text-[11px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300"
+                  >
+                    USE OTP LOGIN
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

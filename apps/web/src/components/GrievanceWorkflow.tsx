@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { CameraCapture, type CapturedPhotoPayload } from './CameraCapture';
+import { ShareBannerPanel } from './ShareBannerPanel';
 
 interface GrievanceWorkflowProps {
   session: AuthSession | null;
@@ -470,6 +471,13 @@ export function GrievanceWorkflow({
           <div className="border border-amber-400 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
             {shareFeedback}
           </div>
+        )}
+
+        {(captured?.imageBase64 || receipt.photoUrl) && (
+          <ShareBannerPanel
+            record={receipt}
+            imageSource={captured?.imageBase64 || receipt.photoUrl!}
+          />
         )}
 
         <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:gap-3">

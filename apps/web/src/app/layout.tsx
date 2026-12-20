@@ -4,8 +4,20 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'CIVICPULSE // KOLKATA — KMC Civic Grievance Terminal',
   description:
-    'Snap a photo of civic issues in Kolkata, auto-generate a KMC-formatted grievance report, and dispatch via portal or official email fallback.',
+    'Snap a photo of civic issues in Kolkata, auto-generate a KMC-formatted grievance report, and share CivicPulse banners on WhatsApp & Instagram.',
   manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: 'CivicPulse',
+    statusBarStyle: 'black-translucent',
+  },
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export const viewport: Viewport = {
