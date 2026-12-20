@@ -103,9 +103,7 @@ export default function App() {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Made with love in 🇮🇳 by <Text style={styles.footerBrand}>Torsion Labs</Text>.
-          </Text>
+          <Text style={styles.footerBrand}>Torsion Labs</Text>
         </View>
       </SafeAreaView>
     </SafeAreaProvider>

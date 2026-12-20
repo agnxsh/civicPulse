@@ -40,24 +40,6 @@ export function formatApproxLocation(input: BannerShareInput): string {
   return `${locality}, ${ward}, Kolkata (~${approxLat}°N, ${approxLng}°E)`;
 }
 
-export function buildSocialShareCaption(input: BannerShareInput): string {
-  const approx = formatApproxLocation(input);
-  const deptName = input.departmentName || KMC_DEPARTMENTS[input.departmentCode].kmcPortalLabel;
-  const headline = input.title.trim() || `Civic infrastructure issue in Ward ${input.wardNumber}`;
-  const refLine = input.trackingNumber
-    ? `🏛️ Reported to: KMC ${deptName} (Ref: ${input.trackingNumber})`
-    : `🏛️ Tagged Authority: KMC ${deptName}`;
-
-  return [
-    `🚨 ${headline}`,
-    `📍 Approx Location: ${approx}`,
-    refLine,
-    '',
-    'Captured via CivicPulse Kolkata — Made with love in 🇮🇳 by Torsion Labs.',
-    `#CivicPulseKolkata #Kolkata #KMC #Ward${input.wardNumber} #TorsionLabs`,
-  ].join('\n');
-}
-
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -294,37 +276,22 @@ export async function generateCivicPulseBanner(
     locY += 34;
   }
 
-  if (format === 'story' && input.description?.trim()) {
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = `700 20px ${MONO}`;
-    const descLines = wrapLines(ctx, input.description, innerW - 64, 3);
-    let descY = locY + 26;
-    for (const line of descLines) {
-      ctx.fillText(line, innerX + 32, descY);
-      descY += 30;
-    }
-  }
-
   // 6. Bottom Branding Strip
   const footerY = height - pad - 24 - footerH;
   ctx.fillStyle = '#f59e0b';
   ctx.fillRect(innerX, footerY, innerW, footerH);
 
   ctx.fillStyle = '#000000';
-  ctx.font = `800 21px ${MONO}`;
-  ctx.fillText('CIVICPULSE KOLKATA', innerX + 26, footerY + 36);
-  ctx.font = `700 18px ${MONO}`;
-  ctx.fillText('Made with love in 🇮🇳 by Torsion Labs.', innerX + 26, footerY + 66);
+  ctx.font = `800 22px ${MONO}`;
+  ctx.fillText('CIVICPULSE KOLKATA', innerX + 26, footerY + 52);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#000000';
-  ctx.font = `800 18px ${MONO}`;
-  ctx.fillText('REPORT CIVIC ISSUES', innerX + innerW - 26, footerY + 36);
-  ctx.font = `700 16px ${MONO}`;
+  ctx.font = `700 18px ${MONO}`;
   ctx.fillText(
     new Date(input.createdAt || Date.now()).toLocaleDateString('en-IN'),
     innerX + innerW - 26,
-    footerY + 66,
+    footerY + 51,
   );
   ctx.textAlign = 'left';
 

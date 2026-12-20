@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AuthSession, GrievanceRecord } from '@civicpulse/shared';
-import { Camera, History, LogOut, ShieldAlert, Terminal, UserCheck } from 'lucide-react';
+import { Camera, History, LogOut, ShieldAlert, UserCheck } from 'lucide-react';
 import { AuthModal } from '@/components/AuthModal';
 import { GrievanceWorkflow } from '@/components/GrievanceWorkflow';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
@@ -139,13 +139,9 @@ export default function HomePage() {
       </main>
 
       <footer className="mt-8 border-t border-amber-500/40 bg-black/95 px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
-        <div className="mx-auto flex max-w-3xl flex-col items-center justify-between gap-2.5 text-center sm:flex-row">
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-zinc-400">
-            <Terminal className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>KMC 144-WARD CIVIC NODE</span>
-          </div>
-          <p className="text-xs font-bold tracking-wider text-white">
-            Made with love in 🇮🇳 by <span className="text-amber-400">Torsion Labs</span>.
+        <div className="mx-auto flex max-w-3xl items-center justify-center text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
+            Torsion Labs
           </p>
         </div>
       </footer>

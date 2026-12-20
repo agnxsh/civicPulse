@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Copy, Download, Instagram, MessageCircle, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Instagram, MessageCircle, Sparkles } from 'lucide-react';
 import {
-  buildSocialShareCaption,
   generateCivicPulseBanner,
   type BannerFormat,
   type BannerShareInput,
@@ -65,8 +64,6 @@ export function ShareBannerPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expanded, renderKey]);
 
-  const caption = buildSocialShareCaption(data);
-
   const triggerDownload = (target: GeneratedBanner) => {
     const a = document.createElement('a');
     a.href = target.dataUrl;
@@ -92,10 +89,6 @@ export function ShareBannerPanel({
     }
     if (!activeBanner) return;
 
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(caption).catch(() => {});
-    }
-
     if (
       typeof navigator !== 'undefined' &&
       typeof navigator.share === 'function' &&
@@ -104,13 +97,11 @@ export function ShareBannerPanel({
       try {
         await navigator.share({
           files: [activeBanner.file],
-          title: `CivicPulse Kolkata — Ward ${data.wardNumber}`,
-          text: caption,
         });
         setStatusMsg(
           platform === 'instagram'
-            ? 'Banner sent to Share Sheet — select Instagram Story or Feed (caption copied!).'
-            : 'Banner sent to Share Sheet — select WhatsApp (caption + approx location attached!).',
+            ? 'Banner ready — select Instagram Story or Feed.'
+            : 'Banner ready — select WhatsApp.',
         );
         return;
       } catch (err) {
@@ -119,39 +110,20 @@ export function ShareBannerPanel({
     }
 
     triggerDownload(activeBanner);
-    if (platform === 'whatsapp') {
-      window.open(
-        `https://wa.me/?text=${encodeURIComponent(caption)}`,
-        '_blank',
-        'noopener,noreferrer',
-      );
-      setStatusMsg('Downloaded CivicPulse banner PNG & opened WhatsApp.');
-    } else {
-      setStatusMsg(
-        'Downloaded CivicPulse banner PNG & copied caption! Open Instagram and post from Photos.',
-      );
-    }
-  };
-
-  const handleCopyCaption = async () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(caption).catch(() => {});
-      setStatusMsg('Copied CivicPulse caption + approx location + hashtags!');
-    }
+    setStatusMsg(
+      platform === 'instagram'
+        ? 'Downloaded CivicPulse banner PNG. Open Instagram to post.'
+        : 'Downloaded CivicPulse banner PNG. Share it directly in WhatsApp.',
+    );
   };
 
   return (
     <div className="space-y-3 border-2 border-amber-500/80 bg-black p-3.5 sm:p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-400">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-red-500" />
-            SHARE CIVICPULSE BANNER (WA / IG)
-          </p>
-          <p className="mt-0.5 text-[10px] text-zinc-400">
-            BRANDED IMAGE WITH PRIVACY-SAFE APPROX LOCATION — SHARE NOW OR AFTER SUBMITTING.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-red-500" />
+          SHARE CIVICPULSE BANNER
+        </p>
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
@@ -229,25 +201,15 @@ export function ShareBannerPanel({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => banner && triggerDownload(banner)}
-              disabled={!banner}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border border-white/40 bg-black px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              SAVE PNG
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCopyCaption()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border border-white/40 bg-black px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              COPY CAPTION
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => banner && triggerDownload(banner)}
+            disabled={!banner}
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 border border-white/40 bg-black px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            SAVE PNG
+          </button>
         </div>
       )}
     </div>
