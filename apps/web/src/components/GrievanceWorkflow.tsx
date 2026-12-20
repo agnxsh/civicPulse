@@ -699,7 +699,7 @@ export function GrievanceWorkflow({
                   {/* Location & Civic Authority */}
                   <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-bold text-zinc-900 dark:text-white">
                           Location
                         </span>
@@ -708,6 +708,14 @@ export function GrievanceWorkflow({
                             ? `Ward ${wardNumber} · KMC`
                             : jurisdiction.shortName}
                         </span>
+                        {captured.locationSource === 'photo_exif' && (
+                          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            From photo GPS
+                            {captured.photoTakenAt
+                              ? ` · ${new Date(captured.photoTakenAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+                              : ''}
+                          </span>
+                        )}
                       </div>
                       <button
                         type="button"

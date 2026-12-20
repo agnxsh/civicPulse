@@ -2,13 +2,57 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CIVIC_JURISDICTIONS, type GeoLocation } from '@civicpulse/shared';
-import { Camera, LocateFixed, MapPin, RefreshCw, Upload, X } from 'lucide-react';
+import exifr from 'exifr';
+import { Camera, Image as ImageIcon, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 
 export interface CapturedPhotoPayload {
   imageBase64: string;
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   location?: GeoLocation;
+  locationSource?: 'photo_exif' | 'live_camera_gps' | 'device_gps_fallback';
+  photoTakenAt?: string;
+}
+
+async function compressGalleryImage(file: File): Promise<{
+  imageBase64: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+}> {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Could not read selected photo'));
+    reader.readAsDataURL(file);
+  });
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Decode failed'));
+      el.src = rawDataUrl;
+    });
+
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return {
+        imageBase64: canvas.toDataURL('image/jpeg', 0.84),
+        mimeType: 'image/jpeg',
+      };
+    }
+  } catch {
+    // Fall back to raw data URL if browser cannot draw format to canvas
+  }
+
+  const mimeType =
+    file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+  return { imageBase64: rawDataUrl, mimeType };
 }
 
 interface CameraCaptureProps {
@@ -25,6 +69,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [location, setLocation] = useState<GeoLocation | undefined>(undefined);
   const [locBusy, setLocBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [locStatus, setLocStatus] = useState<string>('Finding your location...');
 
   const stopCamera = useCallback(() => {
@@ -132,26 +177,76 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
       imageBase64: dataUrl,
       mimeType: 'image/jpeg',
       location: activeLoc,
+      locationSource: 'live_camera_gps',
+      photoTakenAt: new Date().toISOString(),
     });
   };
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const mimeType =
-        file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg';
-      stopCamera();
-      const activeLoc = location ?? (await detectCurrentLocation());
+
+    setUploadBusy(true);
+    setCameraError(null);
+    stopCamera();
+
+    try {
+      // 1. Extract EXIF GPS coordinates & capture timestamp directly from the gallery photo
+      let exifLocation: GeoLocation | undefined;
+      let photoTakenAt: string | undefined;
+
+      try {
+        const [gps, meta] = await Promise.all([
+          exifr.gps(file).catch(() => undefined),
+          exifr.parse(file, ['DateTimeOriginal', 'CreateDate']).catch(() => undefined),
+        ]);
+
+        const rawDate = meta?.DateTimeOriginal ?? meta?.CreateDate;
+        if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+          photoTakenAt = rawDate.toISOString();
+        }
+
+        if (
+          gps &&
+          typeof gps.latitude === 'number' &&
+          typeof gps.longitude === 'number' &&
+          Number.isFinite(gps.latitude) &&
+          Number.isFinite(gps.longitude)
+        ) {
+          try {
+            exifLocation = await apiClient.resolveLocation({
+              latitude: gps.latitude,
+              longitude: gps.longitude,
+            });
+          } catch {
+            exifLocation = {
+              latitude: gps.latitude,
+              longitude: gps.longitude,
+            };
+          }
+        }
+      } catch {
+        // Ignore EXIF parsing errors on stripped images and fall back to device GPS
+      }
+
+      // 2. Compress/encode image cleanly for fast upload
+      const encoded = await compressGalleryImage(file);
+
+      // 3. Prefer the photo's EXIF geolocation; fall back to current device GPS only if absent
+      const activeLoc = exifLocation ?? location ?? (await detectCurrentLocation());
       onCaptured({
-        imageBase64: result,
-        mimeType,
+        imageBase64: encoded.imageBase64,
+        mimeType: encoded.mimeType,
         location: activeLoc,
+        locationSource: exifLocation ? 'photo_exif' : 'device_gps_fallback',
+        photoTakenAt,
       });
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setCameraError(err instanceof Error ? err.message : 'Could not read selected gallery photo.');
+    } finally {
+      setUploadBusy(false);
+    }
   };
 
   const exactStreet = location?.streetAddress || location?.addressText;
@@ -188,13 +283,13 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
                 Open camera
               </button>
               <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
-                <Upload className="h-4 w-4" />
-                Upload photo
+                <ImageIcon className="h-4 w-4 text-amber-500" />
+                {uploadBusy ? 'Reading photo...' : 'Choose from gallery'}
                 <input
                   type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleFileSelected}
+                  accept="image/*,.heic,.heif"
+                  onChange={(e) => void handleFileSelected(e)}
+                  disabled={uploadBusy}
                   className="hidden"
                 />
               </label>

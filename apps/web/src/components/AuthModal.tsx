@@ -108,6 +108,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [otpRequested, setOtpRequested] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpDisplayName, setOtpDisplayName] = useState('');
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
 
   useEffect(() => {
@@ -201,6 +202,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const handleRequestOtp = async () => {
     setBusy(true);
     setError(null);
+    setOtpNotice(null);
     setDevOtpHint(null);
     try {
       const res = await apiClient.requestOtp({
@@ -210,6 +212,12 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       setOtpRequested(true);
       if (res.devOtp) {
         setDevOtpHint(res.devOtp);
+      } else {
+        setOtpNotice(
+          otpChannel === 'phone'
+            ? `6-digit SMS code sent to ${otpDestination.trim()}.`
+            : `6-digit verification code sent to ${otpDestination.trim()}.`,
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send OTP');
@@ -458,12 +466,12 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 {otpChannel === 'phone' ? 'Mobile number' : 'Email address'}
               </label>
               <div className="flex gap-2">
-                <input
+                  <input
                   type={otpChannel === 'email' ? 'email' : 'tel'}
                   value={otpDestination}
                   onChange={(e) => setOtpDestination(e.target.value)}
                   required
-                  placeholder={otpChannel === 'phone' ? '+919830012345' : 'you@example.com'}
+                  placeholder={otpChannel === 'phone' ? '9830012345 or +919830012345' : 'you@example.com'}
                   className="cp-input flex-1"
                 />
                 <button
@@ -476,6 +484,12 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 </button>
               </div>
             </div>
+
+            {otpNotice && (
+              <div className="rounded-xl bg-emerald-500/15 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                {otpNotice}
+              </div>
+            )}
 
             {devOtpHint && (
               <div className="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">

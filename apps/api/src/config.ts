@@ -2,7 +2,7 @@ import 'dotenv/config';
 
 export type AiProvider = 'gemini' | 'openai' | 'heuristic';
 export type SubmissionMode = 'portal_api' | 'playwright' | 'email_only' | 'dry_run';
-export type OtpDeliveryMode = 'console' | 'smtp' | 'twilio';
+export type OtpDeliveryMode = 'console' | 'smtp' | 'twilio' | 'sms';
 
 export interface AppConfig {
   port: number;
@@ -36,6 +36,22 @@ export interface AppConfig {
     accountSid?: string;
     authToken?: string;
     fromNumber?: string;
+    verifyServiceSid?: string;
+  };
+  twoFactor: {
+    apiKey?: string;
+    templateName?: string;
+  };
+  msg91: {
+    authKey?: string;
+    templateId?: string;
+  };
+  fast2sms: {
+    apiKey?: string;
+  };
+  brevoSms: {
+    enabled: boolean;
+    sender: string;
   };
   googleClientIds: string[];
   googleWebClientId?: string;
@@ -91,9 +107,25 @@ export function loadConfig(): AppConfig {
     },
     otpDeliveryMode,
     twilio: {
-      accountSid: process.env.TWILIO_ACCOUNT_SID || undefined,
-      authToken: process.env.TWILIO_AUTH_TOKEN || undefined,
-      fromNumber: process.env.TWILIO_FROM_NUMBER || undefined,
+      accountSid: process.env.TWILIO_ACCOUNT_SID?.trim() || undefined,
+      authToken: process.env.TWILIO_AUTH_TOKEN?.trim() || undefined,
+      fromNumber: process.env.TWILIO_FROM_NUMBER?.trim() || undefined,
+      verifyServiceSid: process.env.TWILIO_VERIFY_SERVICE_SID?.trim() || undefined,
+    },
+    twoFactor: {
+      apiKey: process.env.TWO_FACTOR_API_KEY?.trim() || undefined,
+      templateName: process.env.TWO_FACTOR_TEMPLATE_NAME?.trim() || undefined,
+    },
+    msg91: {
+      authKey: process.env.MSG91_AUTH_KEY?.trim() || undefined,
+      templateId: process.env.MSG91_TEMPLATE_ID?.trim() || undefined,
+    },
+    fast2sms: {
+      apiKey: process.env.FAST2SMS_API_KEY?.trim() || undefined,
+    },
+    brevoSms: {
+      enabled: process.env.BREVO_SMS_ENABLED === 'true',
+      sender: process.env.BREVO_SMS_SENDER?.trim() || 'CivicPls',
     },
     googleClientIds: Array.from(
       new Set([

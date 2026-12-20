@@ -6,7 +6,10 @@
     "declaration": false,
     "declarationMap": false,
     "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "react": ["./node_modules/@types/react"]
+    }
   },
   "include": ["index.ts", "src/**/*"]
 }

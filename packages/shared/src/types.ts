@@ -110,7 +110,13 @@ export type GeoLocation = z.infer<typeof GeoLocationSchema>;
 
 export const AuthProvidersConfigSchema = z.object({
   guest: z.object({ enabled: z.boolean() }),
-  otp: z.object({ enabled: z.boolean(), deliveryMode: z.string() }),
+  otp: z.object({
+    enabled: z.boolean(),
+    deliveryMode: z.string(),
+    smsConfigured: z.boolean().optional(),
+    smsProvider: z.string().optional(),
+    emailConfigured: z.boolean().optional(),
+  }),
   google: z.object({
     enabled: z.boolean(),
     webClientId: z.string().optional(),

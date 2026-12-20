@@ -219,7 +219,11 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     );
   };
 
-  const analyzeCaptured = async (dataUrl: string, localUri?: string) => {
+  const analyzeCaptured = async (
+    dataUrl: string,
+    localUri?: string,
+    overrideLocation?: GeoLocation,
+  ) => {
     setPhotoDataUrl(dataUrl);
     setPhotoLocalUri(localUri ?? null);
     setReceipt(null);
@@ -227,7 +231,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     setAnalyzing(true);
     setError(null);
     try {
-      const freshLoc = location ?? (await detectCurrentLocation());
+      const freshLoc = overrideLocation ?? location ?? (await detectCurrentLocation());
       const result = await mobileApiClient.analyzePhoto({
         imageBase64: dataUrl,
         mimeType: 'image/jpeg',
@@ -288,13 +292,42 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
   };
 
   const handlePickFromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setError('Photo library permission is required to choose a past photo.');
+      return;
+    }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       base64: true,
       quality: 0.72,
+      exif: true,
     });
-    if (!result.canceled && result.assets[0]?.base64) {
-      await analyzeCaptured(`data:image/jpeg;base64,${result.assets[0].base64}`, result.assets[0].uri);
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset?.base64) {
+      let exifLocation: GeoLocation | undefined;
+      const exif = asset.exif as Record<string, unknown> | undefined;
+      const rawLat = typeof exif?.GPSLatitude === 'number' ? exif.GPSLatitude : undefined;
+      const rawLng = typeof exif?.GPSLongitude === 'number' ? exif.GPSLongitude : undefined;
+      if (rawLat !== undefined && rawLng !== undefined) {
+        const lat = exif?.GPSLatitudeRef === 'S' ? -Math.abs(rawLat) : rawLat;
+        const lng = exif?.GPSLongitudeRef === 'W' ? -Math.abs(rawLng) : rawLng;
+        const nativeGeo = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng })
+          .then((arr) => formatNativeAddress(arr[0]))
+          .catch(() => ({} as ReturnType<typeof formatNativeAddress>));
+        exifLocation = await mobileApiClient
+          .resolveLocation({ latitude: lat, longitude: lng, ...nativeGeo })
+          .catch(() => ({ latitude: lat, longitude: lng, ...nativeGeo }));
+        if (exifLocation) {
+          setLocation(exifLocation);
+          if (exifLocation.wardNumber) setWardNumber(String(exifLocation.wardNumber));
+          if (exifLocation.streetAddress || exifLocation.addressText) {
+            setStreetAddress(exifLocation.streetAddress || exifLocation.addressText || '');
+          }
+          if (exifLocation.landmark) setLandmark(exifLocation.landmark);
+        }
+      }
+      await analyzeCaptured(`data:image/jpeg;base64,${asset.base64}`, asset.uri, exifLocation);
     }
   };
 
