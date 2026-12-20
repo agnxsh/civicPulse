@@ -223,6 +223,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     dataUrl: string,
     localUri?: string,
     overrideLocation?: GeoLocation,
+    skipLiveFallback = false,
   ) => {
     setPhotoDataUrl(dataUrl);
     setPhotoLocalUri(localUri ?? null);
@@ -231,14 +232,16 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     setAnalyzing(true);
     setError(null);
     try {
-      const freshLoc = overrideLocation ?? location ?? (await detectCurrentLocation());
+      const freshLoc = skipLiveFallback
+        ? overrideLocation
+        : (overrideLocation ?? location ?? (await detectCurrentLocation()));
       const result = await mobileApiClient.analyzePhoto({
         imageBase64: dataUrl,
         mimeType: 'image/jpeg',
         location: freshLoc,
       });
 
-      if (result.suggestedLocation) {
+      if (freshLoc && result.suggestedLocation) {
         setLocation(result.suggestedLocation);
         if (result.suggestedLocation.wardNumber) {
           setWardNumber(String(result.suggestedLocation.wardNumber));
@@ -327,7 +330,13 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
           if (exifLocation.landmark) setLandmark(exifLocation.landmark);
         }
       }
-      await analyzeCaptured(`data:image/jpeg;base64,${asset.base64}`, asset.uri, exifLocation);
+      if (!exifLocation) {
+        setLocation(undefined);
+        setStreetAddress('');
+        setLandmark('');
+        setError('No GPS metadata found in this photo (live GPS was not used). Enter street/ward below.');
+      }
+      await analyzeCaptured(`data:image/jpeg;base64,${asset.base64}`, asset.uri, exifLocation, true);
     }
   };
 

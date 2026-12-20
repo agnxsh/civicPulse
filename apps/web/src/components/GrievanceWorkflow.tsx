@@ -198,8 +198,12 @@ export function GrievanceWorkflow({
       setSubcategory(result.complaintSubcategory);
       setSeverity(result.severity);
 
-      if (result.suggestedLocation) {
+      if (photo.locationSource === 'photo_missing_exif') {
+        // Never overwrite with a default fallback coordinate when a gallery photo lacked EXIF GPS
+      } else if (result.suggestedLocation) {
         applyResolvedLocation(result.suggestedLocation);
+      } else if (photo.location) {
+        applyResolvedLocation(photo.location);
       }
 
       if (result.problemDetected === false) {
@@ -220,6 +224,14 @@ export function GrievanceWorkflow({
     setCaptured(photo);
     setReceipt(null);
     setShareFeedback(null);
+    if (photo.location) {
+      applyResolvedLocation(photo.location);
+    } else if (photo.locationSource === 'photo_missing_exif') {
+      setResolvedLocation(undefined);
+      setStreetAddress('');
+      setLandmark('');
+      setAddressText('');
+    }
     void runAnalysis(photo, userNote);
   };
 
@@ -727,6 +739,14 @@ export function GrievanceWorkflow({
                         {locLoading ? 'Locating...' : 'Use GPS'}
                       </button>
                     </div>
+
+                    {captured.locationSource === 'photo_missing_exif' && !resolvedLocation && (
+                      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                        No GPS metadata was embedded in this gallery photo (live location was not
+                        used). Search the street below, or on iPhone tap{' '}
+                        <strong>Options &rarr; Location</strong> when selecting a photo.
+                      </div>
+                    )}
 
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">

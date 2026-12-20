@@ -10,8 +10,78 @@ export interface CapturedPhotoPayload {
   imageBase64: string;
   mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
   location?: GeoLocation;
-  locationSource?: 'photo_exif' | 'live_camera_gps' | 'device_gps_fallback';
+  locationSource?: 'photo_exif' | 'photo_missing_exif' | 'live_camera_gps';
   photoTakenAt?: string;
+}
+
+function dmsToDecimal(dms: unknown, ref?: unknown): number | undefined {
+  if (typeof dms === 'number' && Number.isFinite(dms)) {
+    const sign = ref === 'S' || ref === 'W' ? -1 : 1;
+    return sign < 0 ? -Math.abs(dms) : dms;
+  }
+  if (Array.isArray(dms) && dms.length >= 2) {
+    const deg = Number(dms[0]);
+    const min = Number(dms[1]);
+    const sec = Number(dms[2] ?? 0);
+    if (Number.isFinite(deg) && Number.isFinite(min) && Number.isFinite(sec)) {
+      const dec = Math.abs(deg) + min / 60 + sec / 3600;
+      const sign = ref === 'S' || ref === 'W' || deg < 0 ? -1 : 1;
+      return dec * sign;
+    }
+  }
+  return undefined;
+}
+
+async function extractPhotoMetadata(file: File): Promise<{
+  latitude?: number;
+  longitude?: number;
+  takenAt?: string;
+}> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const parsed = (await exifr
+      .parse(buffer, { gps: true, tiff: true, exif: true, xmp: true })
+      .catch(() => undefined)) as Record<string, unknown> | undefined;
+
+    let latitude =
+      typeof parsed?.latitude === 'number' && Number.isFinite(parsed.latitude)
+        ? parsed.latitude
+        : dmsToDecimal(parsed?.GPSLatitude, parsed?.GPSLatitudeRef);
+    let longitude =
+      typeof parsed?.longitude === 'number' && Number.isFinite(parsed.longitude)
+        ? parsed.longitude
+        : dmsToDecimal(parsed?.GPSLongitude, parsed?.GPSLongitudeRef);
+
+    if (latitude === undefined || longitude === undefined) {
+      const gps = await exifr.gps(buffer).catch(() => undefined);
+      if (
+        gps &&
+        typeof gps.latitude === 'number' &&
+        typeof gps.longitude === 'number' &&
+        Number.isFinite(gps.latitude) &&
+        Number.isFinite(gps.longitude)
+      ) {
+        latitude = gps.latitude;
+        longitude = gps.longitude;
+      }
+    }
+
+    // Reject (0, 0) null-island dummy EXIF tags
+    if (latitude === 0 && longitude === 0) {
+      latitude = undefined;
+      longitude = undefined;
+    }
+
+    const rawDate = parsed?.DateTimeOriginal ?? parsed?.CreateDate ?? parsed?.ModifyDate;
+    const takenAt =
+      rawDate instanceof Date && !Number.isNaN(rawDate.getTime())
+        ? rawDate.toISOString()
+        : undefined;
+
+    return { latitude, longitude, takenAt };
+  } catch {
+    return {};
+  }
 }
 
 async function compressGalleryImage(file: File): Promise<{
@@ -192,55 +262,34 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
     stopCamera();
 
     try {
-      // 1. Extract EXIF GPS coordinates & capture timestamp directly from the gallery photo
+      // 1. Extract EXIF GPS coordinates & capture timestamp strictly from the image file itself
       let exifLocation: GeoLocation | undefined;
-      let photoTakenAt: string | undefined;
+      const meta = await extractPhotoMetadata(file);
 
-      try {
-        const [gps, meta] = await Promise.all([
-          exifr.gps(file).catch(() => undefined),
-          exifr.parse(file, ['DateTimeOriginal', 'CreateDate']).catch(() => undefined),
-        ]);
-
-        const rawDate = meta?.DateTimeOriginal ?? meta?.CreateDate;
-        if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
-          photoTakenAt = rawDate.toISOString();
+      if (meta.latitude !== undefined && meta.longitude !== undefined) {
+        try {
+          exifLocation = await apiClient.resolveLocation({
+            latitude: meta.latitude,
+            longitude: meta.longitude,
+          });
+        } catch {
+          exifLocation = {
+            latitude: meta.latitude,
+            longitude: meta.longitude,
+          };
         }
-
-        if (
-          gps &&
-          typeof gps.latitude === 'number' &&
-          typeof gps.longitude === 'number' &&
-          Number.isFinite(gps.latitude) &&
-          Number.isFinite(gps.longitude)
-        ) {
-          try {
-            exifLocation = await apiClient.resolveLocation({
-              latitude: gps.latitude,
-              longitude: gps.longitude,
-            });
-          } catch {
-            exifLocation = {
-              latitude: gps.latitude,
-              longitude: gps.longitude,
-            };
-          }
-        }
-      } catch {
-        // Ignore EXIF parsing errors on stripped images and fall back to device GPS
       }
 
       // 2. Compress/encode image cleanly for fast upload
       const encoded = await compressGalleryImage(file);
 
-      // 3. Prefer the photo's EXIF geolocation; fall back to current device GPS only if absent
-      const activeLoc = exifLocation ?? location ?? (await detectCurrentLocation());
+      // 3. NEVER substitute live device GPS onto a gallery photo — strictly use the photo's EXIF geolocation
       onCaptured({
         imageBase64: encoded.imageBase64,
         mimeType: encoded.mimeType,
-        location: activeLoc,
-        locationSource: exifLocation ? 'photo_exif' : 'device_gps_fallback',
-        photoTakenAt,
+        location: exifLocation,
+        locationSource: exifLocation ? 'photo_exif' : 'photo_missing_exif',
+        photoTakenAt: meta.takenAt,
       });
     } catch (err) {
       setCameraError(err instanceof Error ? err.message : 'Could not read selected gallery photo.');
