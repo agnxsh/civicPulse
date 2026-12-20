@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, Share, ShieldAlert, X } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -84,8 +84,13 @@ export function InstallAppBanner() {
       <div className="cp-bezel w-full max-w-md border-2 border-amber-500 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3 border-b border-white/15 pb-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center border-2 border-red-500 bg-amber-500/10 text-amber-400">
-              <ShieldAlert className="h-6 w-6" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden border border-amber-500/80 bg-[#050507]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png?v=2"
+                alt="CivicPulse app icon"
+                className="h-full w-full object-cover"
+              />
             </div>
             <div>
               <h2 className="text-sm font-extrabold uppercase tracking-[0.16em] text-white">

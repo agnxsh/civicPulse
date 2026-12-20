@@ -1,10 +1,18 @@
-const CACHE_NAME = 'civicpulse-pwa-v1';
+const CACHE_NAME = 'civicpulse-pwa-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']).catch(() => {}),
+      cache
+        .addAll([
+          '/manifest.json',
+          '/favicon.png?v=2',
+          '/icon-192.png?v=2',
+          '/icon-512.png?v=2',
+          '/apple-touch-icon.png?v=2',
+        ])
+        .catch(() => {}),
     ),
   );
 });
