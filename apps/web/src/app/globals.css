@@ -2,15 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --cp-bg: #050507;
-  --cp-panel: #0b0b0f;
-  --cp-border: #2a241c;
-  --cp-amber: #ffb000;
-  --cp-red: #ff2e2e;
-  --cp-white: #f4f4f5;
-}
-
 html,
 body {
   overflow-x: hidden;
@@ -18,14 +9,9 @@ body {
 }
 
 body {
-  background-color: var(--cp-bg);
-  background-image:
-    linear-gradient(rgba(255, 176, 0, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 176, 0, 0.04) 1px, transparent 1px);
-  background-size: 28px 28px;
-  color: var(--cp-white);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Prevent iOS Safari auto-zoom on form field focus */
@@ -37,19 +23,10 @@ body {
   }
 }
 
-/* Sharp tactical bezel frame */
-.cp-bezel {
-  border: 1px solid rgba(255, 176, 0, 0.45);
-  background: #0a0a0e;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+.cp-card {
+  @apply rounded-2xl border border-zinc-200/90 bg-white shadow-sm dark:border-zinc-800 dark:bg-[#141417] dark:shadow-none;
 }
 
-.cp-bezel-red {
-  border: 1px solid rgba(255, 46, 46, 0.75);
-  background: #120709;
-}
-
-.cp-bezel-white {
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: #0d0d12;
+.cp-input {
+  @apply w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 dark:border-zinc-700/80 dark:bg-zinc-900/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-amber-500 dark:focus:bg-zinc-900;
 }

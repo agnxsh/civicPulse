@@ -2,11 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  CIVIC_JURISDICTIONS,
   buildKmcMailtoLink,
   buildKmcPortalPayload,
   buildKmcWhatsAppLink,
   buildKmcWhatsAppMessage,
   resolveAuthorityEmails,
+  type CivicJurisdictionCode,
   type CreateGrievanceRequest,
   type GrievanceRecord,
   type GrievanceStatus,
@@ -68,7 +70,14 @@ export class GrievanceSubmissionPipeline {
     };
 
     const kmcPayload = buildKmcPortalPayload(enrichedInput, user);
-    const authorityEmails = resolveAuthorityEmails(input.departmentCode, kmcPayload.wardNo);
+    const jurisdictionCode: CivicJurisdictionCode =
+      enrichedLocation.jurisdictionCode ?? kmcPayload.jurisdictionCode ?? 'KMC';
+    const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+    const authorityEmails = resolveAuthorityEmails(
+      input.departmentCode,
+      kmcPayload.wardNo,
+      jurisdictionCode,
+    );
     const isFictitious = user.isFictitiousName || Boolean(input.reporterOverrideName?.trim());
     const whatsappMessage = buildKmcWhatsAppMessage(trackingNumber, kmcPayload, input.title, photoUrl);
     const whatsappDeepLink = buildKmcWhatsAppLink(trackingNumber, kmcPayload, input.title, photoUrl);
@@ -84,9 +93,11 @@ export class GrievanceSubmissionPipeline {
     const attempts: SubmissionAttempt[] = [];
     let status: GrievanceStatus = 'needs_manual_action';
 
-    // Step 1: Try Kolkata civic portal adapter first (unless user/config requested email directly)
+    // Step 1: Try KMC portal adapter for KMC reports (for BMC/NKDA/North & South 24 Pgs, dispatch via their official email + portal link)
     const shouldAttemptPortal =
-      !input.preferEmailFallback && this.config.submissionMode !== 'email_only';
+      jurisdictionCode === 'KMC' &&
+      !input.preferEmailFallback &&
+      this.config.submissionMode !== 'email_only';
 
     if (shouldAttemptPortal) {
       const portalAttempt = await this.portalAdapter.submit({
@@ -159,6 +170,9 @@ export class GrievanceSubmissionPipeline {
       imagePreviewDataUrl: previewPrefix.length <= 250_000 ? previewPrefix : undefined,
       photoUrl,
       kmcPayload,
+      jurisdictionCode,
+      jurisdictionName: jurisdiction.name,
+      officialPortalUrl: jurisdiction.portalUrl,
       authorityEmails,
       whatsappMessage,
       whatsappDeepLink,

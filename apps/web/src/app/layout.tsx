@@ -1,10 +1,18 @@
 import type { Metadata, Viewport } from 'next';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'CIVICPULSE // KOLKATA — KMC Civic Grievance Terminal',
+  title: 'CivicPulse Kolkata',
   description:
-    'Snap a photo of civic issues in Kolkata, auto-generate a KMC-formatted grievance report, and share CivicPulse banners on WhatsApp & Instagram.',
+    'Snap a photo of civic issues in Kolkata, submit a report to KMC, and share on WhatsApp or Instagram.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -25,13 +33,27 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#050507',
+  themeColor: '#fafafa',
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var mode = localStorage.getItem('civicpulse_theme') || 'system';
+    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+    document.documentElement.classList.toggle('dark', isDark);
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-[100dvh] bg-[#050507] text-zinc-100 antialiased selection:bg-amber-500 selection:text-black">
+    <html lang="en" className={plusJakartaSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-[100dvh] bg-zinc-50 font-sans text-zinc-900 antialiased selection:bg-amber-400 selection:text-zinc-950 dark:bg-[#0a0a0c] dark:text-zinc-100">
         {children}
       </body>
     </html>

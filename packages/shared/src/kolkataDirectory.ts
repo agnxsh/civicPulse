@@ -1,4 +1,104 @@
-import type { KmcDepartmentCode } from './types.js';
+import type { CivicJurisdictionCode, KmcDepartmentCode } from './types.js';
+
+export interface CivicJurisdictionInfo {
+  code: CivicJurisdictionCode;
+  shortName: string;
+  name: string;
+  regionLabel: string;
+  portalUrl: string;
+  secondaryPortalUrl?: string;
+  emails: string[];
+  helpline?: string;
+  whatsappNumber?: string;
+  whatsappDisplay?: string;
+  officeAddress: string;
+  hasWards: boolean;
+  maxWard?: number;
+}
+
+export const CIVIC_JURISDICTIONS: Record<CivicJurisdictionCode, CivicJurisdictionInfo> = {
+  KMC: {
+    code: 'KMC',
+    shortName: 'Kolkata (KMC)',
+    name: 'Kolkata Municipal Corporation (KMC)',
+    regionLabel: 'Kolkata',
+    portalUrl: 'https://kmc.wb.gov.in',
+    secondaryPortalUrl: 'https://www.kmcgov.in',
+    emails: ['mc@kmcgov.in'],
+    helpline: '1800-345-3375',
+    whatsappNumber: '918335988888',
+    whatsappDisplay: '+91 83359 88888',
+    officeAddress: '5, S.N. Banerjee Road, Kolkata - 700013',
+    hasWards: true,
+    maxWard: 144,
+  },
+  BMC: {
+    code: 'BMC',
+    shortName: 'Bidhannagar (BMC)',
+    name: 'Bidhannagar Municipal Corporation (BMC)',
+    regionLabel: 'Bidhannagar / Salt Lake',
+    portalUrl: 'https://bmcwbgov.in',
+    secondaryPortalUrl: 'https://wbgrievance.gov.in',
+    emails: ['bidhannagar.corporation@gmail.com'],
+    helpline: '06292234126',
+    whatsappNumber: '916292234126',
+    whatsappDisplay: '+91 62922 34126',
+    officeAddress: 'Poura Bhawan, FD-415A, Sector III, Salt Lake, Kolkata - 700106',
+    hasWards: true,
+    maxWard: 41,
+  },
+  NKDA: {
+    code: 'NKDA',
+    shortName: 'New Town (NKDA)',
+    name: 'New Town Kolkata Development Authority (NKDA)',
+    regionLabel: 'New Town',
+    portalUrl: 'https://www.nkdamar.org',
+    secondaryPortalUrl: 'https://wbgrievance.gov.in',
+    emails: ['helpdesk@nkda.in', 'support@nkda.in'],
+    helpline: '1800-345-1571',
+    officeAddress: '03, Major Arterial Road, New Town, Kolkata - 700156',
+    hasWards: false,
+  },
+  HMC: {
+    code: 'HMC',
+    shortName: 'Howrah (HMC / DM)',
+    name: 'Howrah Municipal Corporation (HMC) & Howrah District',
+    regionLabel: 'Howrah',
+    portalUrl: 'https://www.myhmc.in',
+    secondaryPortalUrl: 'https://howrah.gov.in',
+    emails: ['citizen.care@myhmc.in', 'grievance.hmc@gmail.com', 'dm-how-wb@nic.in'],
+    helpline: '1800-121-500000',
+    whatsappNumber: '916292232868',
+    whatsappDisplay: '+91 62922 32868',
+    officeAddress: '4, Mahatma Gandhi Road, Howrah - 711101',
+    hasWards: true,
+    maxWard: 66,
+  },
+  NORTH_24_PGS: {
+    code: 'NORTH_24_PGS',
+    shortName: 'North 24 Parganas',
+    name: 'North 24 Parganas District Administration',
+    regionLabel: 'North 24 Parganas',
+    portalUrl: 'https://north24parganas.gov.in',
+    secondaryPortalUrl: 'https://wbgrievance.gov.in',
+    emails: ['dm-bar-wb@nic.in'],
+    helpline: '033-2584-6200',
+    officeAddress: 'Office of the District Magistrate, Barasat, North 24 Parganas - 700124',
+    hasWards: false,
+  },
+  SOUTH_24_PGS: {
+    code: 'SOUTH_24_PGS',
+    shortName: 'South 24 Parganas',
+    name: 'South 24 Parganas District Administration',
+    regionLabel: 'South 24 Parganas',
+    portalUrl: 'https://s24pgs.gov.in',
+    secondaryPortalUrl: 'https://wbgrievance.gov.in',
+    emails: ['dm-ali@nic.in', 'gens24pgs@gmail.com'],
+    helpline: '033-2479-3713',
+    officeAddress: 'Office of the District Magistrate, Alipore, South 24 Parganas - 700027',
+    hasWards: false,
+  },
+};
 
 export interface KmcBoroughInfo {
   number: number;
@@ -361,10 +461,101 @@ export function estimateKolkataWardFromCoords(
   };
 }
 
+const NKDA_PINS = new Set(['700156', '700157', '700135', '700160', '700161', '700163']);
+const BMC_PINS = new Set([
+  '700055', '700059', '700064', '700089', '700091', '700097', '700098',
+  '700101', '700102', '700105', '700106', '700136', '700159',
+]);
+
+export function detectCivicJurisdiction(params: {
+  latitude: number;
+  longitude: number;
+  withinKmcLimits?: boolean;
+  addressText?: string;
+  locality?: string;
+  pincode?: string;
+}): CivicJurisdictionCode {
+  if (params.withinKmcLimits) {
+    return 'KMC';
+  }
+
+  const hay = `${params.locality ?? ''} ${params.addressText ?? ''}`.toLowerCase();
+  const pin = params.pincode?.trim();
+
+  if (
+    /\b(howrah|haora|shibpur|sibpur|bally|liluah|belur|salkia|santragachi|andul|uluberia|domjur|bator|kadamtala|ramrajatala|dasnagar|tikiapara|ghusuri|nabanna|mandirtala|shalimar|sankrail|amta|bagnan)\b/i.test(
+      hay,
+    ) ||
+    (pin && /^711\d{3}$/.test(pin)) ||
+    (params.latitude >= 22.45 &&
+      params.latitude <= 22.74 &&
+      params.longitude >= 87.85 &&
+      params.longitude <= 88.348)
+  ) {
+    return 'HMC';
+  }
+
+  if (
+    /\b(new\s*town|nkda|action\s*area|eco\s*park|biswa\s*bangla|shapoorji|hidco|unitech|technopolis|dlf\s*it\s*park)\b/i.test(
+      hay,
+    ) ||
+    (pin && NKDA_PINS.has(pin)) ||
+    (params.latitude >= 22.555 &&
+      params.latitude <= 22.628 &&
+      params.longitude >= 88.444 &&
+      params.longitude <= 88.53)
+  ) {
+    return 'NKDA';
+  }
+
+  if (
+    /\b(bidhannagar|salt\s*lake|sector\s*(?:i|ii|iii|iv|v|1|2|3|4|5)\b|baguiati|kestopur|keshtopur|lake\s*town|bangur|dum\s*dum\s*park|chinar\s*park|teghoria|kaikhali|rajarhat[\s-]*gopalpur|narayanpur|karunamoyee|webel)\b/i.test(
+      hay,
+    ) ||
+    (pin && BMC_PINS.has(pin)) ||
+    (params.latitude >= 22.56 &&
+      params.latitude <= 22.632 &&
+      params.longitude >= 88.396 &&
+      params.longitude < 88.444)
+  ) {
+    return 'BMC';
+  }
+
+  if (
+    /\b(south\s*24\s*parganas|s24pgs|sonarpur|rajpur|baruipur|maheshtala|budge\s*budge|pujali|narendrapur|kamalgazi|batanagar|amtala|diamond\s*harbour|jaynagar|canning|kakdwip|bishnupur|falta|bhangar|sagar)\b/i.test(
+      hay,
+    ) ||
+    (pin && /^(700137|700138|700139|70014\d|70015[0-5]|7433\d\d|7435\d\d|7436\d\d)$/.test(pin)) ||
+    (params.latitude < 22.49 && params.longitude >= 88.08 && params.longitude <= 89.05)
+  ) {
+    return 'SOUTH_24_PGS';
+  }
+
+  if (
+    /\b(north\s*24\s*parganas|n24pgs|barasat|barrackpore|dum\s*dum|madhyamgram|kamarhati|panihati|khardah|titagarh|baranagar|habra|basirhat|bangaon|sodepur|agarpara|belghoria|dunlop|naihati|kanchrapara|halisahar|bhatpara|garulia|ashoknagar|nagerbazar|airport|rajarhat|baduria|taki)\b/i.test(
+      hay,
+    ) ||
+    (pin &&
+      /^(700028|700030|700051|700052|700056|700058|700065|700074|700077|700079|700080|700081|700083|700090|700108|700109|70011\d|70012\d|70013[0-4]|7431\d\d|7432\d\d|7434\d\d)$/.test(
+        pin,
+      )) ||
+    (params.latitude >= 22.58 && params.longitude >= 88.34 && params.longitude <= 89.15)
+  ) {
+    return 'NORTH_24_PGS';
+  }
+
+  return 'KMC';
+}
+
 export function resolveAuthorityEmails(
   departmentCode: KmcDepartmentCode,
   wardNumber: number,
+  jurisdictionCode: CivicJurisdictionCode = 'KMC',
 ): string[] {
+  if (jurisdictionCode !== 'KMC') {
+    return [...CIVIC_JURISDICTIONS[jurisdictionCode].emails];
+  }
+
   const borough = findBoroughByWard(wardNumber);
   const dept = KMC_DEPARTMENTS[departmentCode];
   const emails = new Set<string>([KOLKATA_CIVIC_CONTACTS.kmcMunicipalCommissionerEmail]);

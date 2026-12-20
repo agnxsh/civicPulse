@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   KOLKATA_NAME_POOLS,
   buildFormalGrievanceEmail,
+  detectCivicJurisdiction,
   estimateKolkataWardFromCoords,
   findBoroughByWard,
   generateFictitiousKolkataName,
@@ -62,6 +63,30 @@ describe('Kolkata Civic Directory & Formatters', () => {
     expect(emails).toContain('mc@kmcgov.in');
     expect(emails).toContain('dg_bldg@kmcgov.in');
     expect(emails).toContain('ee_bldg_8@kmcgov.in');
+  });
+
+  it('detects and routes Greater Kolkata jurisdictions (BMC, NKDA, Howrah, North & South 24 Pgs)', () => {
+    expect(
+      detectCivicJurisdiction({ latitude: 22.5867, longitude: 88.417, locality: 'Salt Lake Sector II', pincode: '700091' }),
+    ).toBe('BMC');
+    expect(
+      detectCivicJurisdiction({ latitude: 22.58, longitude: 88.475, locality: 'New Town Action Area I', pincode: '700156' }),
+    ).toBe('NKDA');
+    expect(
+      detectCivicJurisdiction({ latitude: 22.585, longitude: 88.329, locality: 'Shibpur, Howrah', pincode: '711102' }),
+    ).toBe('HMC');
+    expect(
+      detectCivicJurisdiction({ latitude: 22.722, longitude: 88.481, locality: 'Barasat', pincode: '700124' }),
+    ).toBe('NORTH_24_PGS');
+    expect(
+      detectCivicJurisdiction({ latitude: 22.433, longitude: 88.431, locality: 'Sonarpur', pincode: '700150' }),
+    ).toBe('SOUTH_24_PGS');
+
+    expect(resolveAuthorityEmails('ROADS', 12, 'BMC')).toContain('bidhannagar.corporation@gmail.com');
+    expect(resolveAuthorityEmails('ROADS', 1, 'NKDA')).toContain('helpdesk@nkda.in');
+    expect(resolveAuthorityEmails('ROADS', 10, 'HMC')).toContain('citizen.care@myhmc.in');
+    expect(resolveAuthorityEmails('ROADS', 1, 'NORTH_24_PGS')).toContain('dm-bar-wb@nic.in');
+    expect(resolveAuthorityEmails('ROADS', 1, 'SOUTH_24_PGS')).toContain('dm-ali@nic.in');
   });
 });
 

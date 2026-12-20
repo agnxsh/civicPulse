@@ -77,6 +77,16 @@ export const KmcDepartmentCodeSchema = z.enum([
 ]);
 export type KmcDepartmentCode = z.infer<typeof KmcDepartmentCodeSchema>;
 
+export const CivicJurisdictionCodeSchema = z.enum([
+  'KMC',
+  'BMC',
+  'NKDA',
+  'HMC',
+  'NORTH_24_PGS',
+  'SOUTH_24_PGS',
+]);
+export type CivicJurisdictionCode = z.infer<typeof CivicJurisdictionCodeSchema>;
+
 export const SeveritySchema = z.enum(['low', 'medium', 'high', 'critical']);
 export type Severity = z.infer<typeof SeveritySchema>;
 
@@ -93,6 +103,8 @@ export const GeoLocationSchema = z.object({
   boroughRoman: z.string().max(8).optional(),
   wardMatchSource: z.enum(['polygon', 'osm_tag', 'nearest_ward', 'manual']).optional(),
   withinKmcLimits: z.boolean().optional(),
+  jurisdictionCode: CivicJurisdictionCodeSchema.optional(),
+  jurisdictionName: z.string().max(120).optional(),
 });
 export type GeoLocation = z.infer<typeof GeoLocationSchema>;
 
@@ -161,6 +173,9 @@ export const KmcPortalFormPayloadSchema = z.object({
   latitude: z.number().optional(),
   longitude: z.number().optional(),
   photoAttached: z.boolean(),
+  jurisdictionCode: CivicJurisdictionCodeSchema.optional(),
+  jurisdictionName: z.string().max(120).optional(),
+  officialPortalUrl: z.string().url().optional(),
 });
 export type KmcPortalFormPayload = z.infer<typeof KmcPortalFormPayloadSchema>;
 
@@ -226,6 +241,9 @@ export const GrievanceRecordSchema = z.object({
   imagePreviewDataUrl: z.string().optional(),
   photoUrl: z.string().url().optional(),
   kmcPayload: KmcPortalFormPayloadSchema,
+  jurisdictionCode: CivicJurisdictionCodeSchema.optional(),
+  jurisdictionName: z.string().max(120).optional(),
+  officialPortalUrl: z.string().url().optional(),
   authorityEmails: z.array(z.string().email()),
   whatsappMessage: z.string().optional(),
   whatsappDeepLink: z.string().url(),

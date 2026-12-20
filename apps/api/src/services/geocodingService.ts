@@ -1,4 +1,6 @@
 import {
+  CIVIC_JURISDICTIONS,
+  detectCivicJurisdiction,
   findBoroughByWard,
   type GeoLocation,
 } from '@civicpulse/shared';
@@ -303,6 +305,18 @@ export async function enrichKolkataLocation(raw?: GeoLocation): Promise<GeoLocat
     formatted?.addressText ||
     streetAddress;
 
+  const jurisdictionCode =
+    raw?.jurisdictionCode ??
+    detectCivicJurisdiction({
+      latitude,
+      longitude,
+      withinKmcLimits: polyMatch.withinKmcLimits,
+      addressText,
+      locality,
+      pincode,
+    });
+  const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+
   return {
     latitude,
     longitude,
@@ -316,17 +330,25 @@ export async function enrichKolkataLocation(raw?: GeoLocation): Promise<GeoLocat
     boroughRoman: borough.roman,
     wardMatchSource,
     withinKmcLimits: polyMatch.withinKmcLimits,
+    jurisdictionCode,
+    jurisdictionName: jurisdiction.name,
   };
 }
 
 /**
- * Forward-geocodes a Kolkata street/landmark query.
+ * Forward-geocodes a Greater Kolkata (KMC, Bidhannagar, New Town, North/South 24 Parganas) street/landmark query.
  */
 export async function searchKolkataLocations(query: string): Promise<GeoLocation[]> {
   const trimmed = query.trim();
   if (trimmed.length < 3) return [];
 
-  const searchQuery = /kolkata|calcutta/i.test(trimmed) ? trimmed : `${trimmed}, Kolkata, West Bengal`;
+  const hasRegion =
+    /kolkata|calcutta|salt\s*lake|bidhannagar|new\s*town|howrah|haora|shibpur|bally|liluah|belur|santragachi|uluberia|24\s*parganas|barasat|barrackpore|dum\s*dum|sonarpur|baruipur|maheshtala|budge\s*budge|west\s*bengal/i.test(
+      trimmed,
+    );
+  const searchQuery = hasRegion
+    ? `${trimmed}, West Bengal`
+    : `${trimmed}, Kolkata, West Bengal`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
 
@@ -354,6 +376,15 @@ export async function searchKolkataLocations(query: string): Promise<GeoLocation
           polyMatch.source === 'polygon' ? polyMatch.wardNumber : (osmWard ?? polyMatch.wardNumber);
         const borough = findBoroughByWard(wardNumber);
         const formatted = formatPremisesAndStreetAddress(item, wardNumber, polyMatch.withinKmcLimits);
+        const jurisdictionCode = detectCivicJurisdiction({
+          latitude: lat,
+          longitude: lng,
+          withinKmcLimits: polyMatch.withinKmcLimits,
+          addressText: formatted.addressText,
+          locality: formatted.locality,
+          pincode: formatted.pincode,
+        });
+        const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
         return {
           latitude: lat,
           longitude: lng,
@@ -367,6 +398,8 @@ export async function searchKolkataLocations(query: string): Promise<GeoLocation
           wardMatchSource:
             polyMatch.source === 'polygon' ? 'polygon' : osmWard ? 'osm_tag' : 'nearest_ward',
           withinKmcLimits: polyMatch.withinKmcLimits,
+          jurisdictionCode,
+          jurisdictionName: jurisdiction.name,
         };
       });
   } catch {

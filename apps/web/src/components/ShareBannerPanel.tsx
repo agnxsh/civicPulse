@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Instagram, MessageCircle, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Instagram, MessageCircle } from 'lucide-react';
 import {
   generateCivicPulseBanner,
   type BannerFormat,
@@ -34,6 +34,7 @@ export function ShareBannerPanel({
     data.severity,
     data.wardNumber,
     data.locality ?? '',
+    data.authorityName ?? '',
     data.latitude.toFixed(3),
     data.longitude.toFixed(3),
     format,
@@ -101,8 +102,8 @@ export function ShareBannerPanel({
         });
         setStatusMsg(
           platform === 'instagram'
-            ? '9:16 Story banner ready — select Instagram Story.'
-            : 'Banner ready — select WhatsApp.',
+            ? 'Story ready — select Instagram.'
+            : 'Image ready — select WhatsApp.',
         );
         return;
       } catch (err) {
@@ -113,92 +114,90 @@ export function ShareBannerPanel({
     triggerDownload(activeBanner);
     setStatusMsg(
       platform === 'instagram'
-        ? 'Downloaded 9:16 CivicPulse Story PNG. Open Instagram Story to post.'
-        : 'Downloaded CivicPulse banner PNG. Share it directly in WhatsApp.',
+        ? 'Saved 9:16 Story PNG. Open Instagram to post.'
+        : 'Saved PNG. Share it in WhatsApp.',
     );
   };
 
   return (
-    <div className="space-y-3 border-2 border-amber-500/80 bg-black p-3.5 sm:p-4">
+    <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
       <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-400">
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-red-500" />
-          SHARE CIVICPULSE BANNER
-        </p>
+        <p className="text-xs font-bold text-zinc-900 dark:text-white">Share image</p>
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex shrink-0 items-center gap-1 border border-white/30 bg-[#07070b] px-2.5 py-1.5 text-[10px] font-bold uppercase text-white hover:border-amber-400 hover:text-amber-300"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
-          {expanded ? 'HIDE' : 'PREVIEW'}
+          {expanded ? 'Hide' : 'Preview'}
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
       </div>
 
-      {/* Instant Share Buttons Always Available Right Away */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => void shareBannerTo('whatsapp')}
           disabled={rendering}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 border-2 border-amber-400 bg-amber-500 px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white disabled:opacity-50"
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
         >
           <MessageCircle className="h-4 w-4 shrink-0" />
-          SHARE ON WHATSAPP
+          WhatsApp
         </button>
 
         <button
           type="button"
           onClick={() => void shareBannerTo('instagram')}
           disabled={rendering}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 border-2 border-red-500 bg-red-600 px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-white hover:border-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-900 shadow-sm transition hover:border-amber-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
         >
-          <Instagram className="h-4 w-4 shrink-0" />
-          SHARE ON INSTAGRAM
+          <Instagram className="h-4 w-4 shrink-0 text-amber-500" />
+          Instagram Story
         </button>
       </div>
 
       {statusMsg && (
-        <div className="border border-amber-400 bg-amber-500/15 px-3 py-2 text-[11px] text-amber-200">
+        <div className="rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           {statusMsg}
         </div>
       )}
 
       {expanded && (
-        <div className="space-y-3 border-t border-white/15 pt-3">
-          <div className="grid grid-cols-2 border border-amber-500/60 bg-[#07070b] p-0.5 text-[10px] font-bold uppercase">
+        <div className="space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-950">
             <button
               type="button"
               onClick={() => setFormat('feed')}
-              className={`min-h-[36px] px-2.5 py-1.5 ${
-                format === 'feed' ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-white'
+              className={`min-h-[34px] rounded-lg px-2.5 py-1 transition ${
+                format === 'feed'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
-              4:5 FEED / WA
+              4:5 Post
             </button>
             <button
               type="button"
               onClick={() => setFormat('story')}
-              className={`min-h-[36px] px-2.5 py-1.5 ${
-                format === 'story' ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+              className={`min-h-[34px] rounded-lg px-2.5 py-1 transition ${
+                format === 'story'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
-              9:16 IG STORY
+              9:16 Story
             </button>
           </div>
 
-          <div className="flex justify-center border border-white/15 bg-[#050507] p-2">
+          <div className="flex justify-center rounded-xl bg-zinc-100 p-2 dark:bg-zinc-950">
             {rendering || !banner ? (
-              <div className="py-10 text-xs uppercase tracking-widest text-amber-400">
-                RENDERING CIVICPULSE BANNER...
-              </div>
+              <div className="py-10 text-xs font-medium text-zinc-500">Generating preview...</div>
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={banner.dataUrl}
-                alt="CivicPulse branded share banner"
-                className={`w-auto border border-amber-500/50 object-contain ${
-                  format === 'story' ? 'aspect-[9/16] max-h-[460px]' : 'aspect-[4/5] max-h-[400px]'
+                alt="CivicPulse share preview"
+                className={`w-auto rounded-xl object-contain shadow-sm ${
+                  format === 'story' ? 'aspect-[9/16] max-h-[440px]' : 'aspect-[4/5] max-h-[380px]'
                 }`}
               />
             )}
@@ -208,10 +207,10 @@ export function ShareBannerPanel({
             type="button"
             onClick={() => banner && triggerDownload(banner)}
             disabled={!banner}
-            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 border border-white/40 bg-black px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-50"
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
             <Download className="h-3.5 w-3.5" />
-            SAVE PNG
+            Save image
           </button>
         </div>
       )}

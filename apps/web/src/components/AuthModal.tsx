@@ -123,7 +123,6 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const appleClientId =
     providers?.apple.webClientId || process.env.NEXT_PUBLIC_APPLE_CLIENT_ID || undefined;
 
-  // Dynamically load Google Identity Services SDK & render official button when OAuth tab opens
   useEffect(() => {
     if (!open || tab !== 'oauth' || !googleClientId) {
       setGoogleBtnReady(false);
@@ -146,7 +145,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               onAuthenticated(session);
               onClose();
             } catch (err) {
-              setError(err instanceof Error ? err.message : 'Google login verification failed');
+              setError(err instanceof Error ? err.message : 'Google login failed');
             } finally {
               setBusy(false);
             }
@@ -154,17 +153,17 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         });
         googleBtnRef.current.innerHTML = '';
         window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'filled_black',
+          theme: 'outline',
           size: 'large',
           width: Math.min(360, googleBtnRef.current.clientWidth || 320),
           text: 'continue_with',
-          shape: 'rectangular',
+          shape: 'pill',
         });
         setGoogleBtnReady(true);
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Could not load Google Sign-In SDK');
+          setError(err instanceof Error ? err.message : 'Could not load Google Sign-In');
         }
       });
 
@@ -193,7 +192,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       });
       finishAuth(session);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start guest session');
+      setError(err instanceof Error ? err.message : 'Could not start guest session');
     } finally {
       setBusy(false);
     }
@@ -240,9 +239,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
   const handleAppleSignIn = async () => {
     if (!appleClientId) {
-      setError(
-        'Sign in with Apple is not configured on the server yet (set APPLE_WEB_CLIENT_ID in Railway). Use Guest Alias or OTP right now.',
-      );
+      setError('Sign in with Apple is not enabled yet. Use Guest or OTP.');
       return;
     }
     setBusy(true);
@@ -252,7 +249,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js',
       );
       if (!window.AppleID?.auth) {
-        throw new Error('Apple Sign-In SDK did not initialize.');
+        throw new Error('Apple Sign-In did not initialize.');
       }
       const randomHex = () =>
         Array.from(crypto.getRandomValues(new Uint8Array(12)))
@@ -294,40 +291,42 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-3 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="cp-bezel max-h-[90dvh] w-full max-w-md overflow-y-auto border-2 border-amber-500 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
-        <div className="mb-4 flex items-center justify-between border-b border-white/15 pb-3">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="cp-card max-h-[90dvh] w-full max-w-md overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:p-6">
+        <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-white">
-              IDENTITY // ACCESS PROTOCOL
+            <h2 className="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              Sign in
             </h2>
-            <p className="mt-0.5 text-[11px] text-amber-400">
-              ANONYMOUS FICTITIOUS ALIAS OR VERIFIED OTP / GOOGLE / APPLE
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Continue anonymously as a guest or verify with OTP
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="border border-red-500/70 p-1.5 text-red-400 hover:bg-red-600 hover:text-white"
-            aria-label="Close authentication modal"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-white"
+            aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mb-5 grid grid-cols-3 border border-amber-500/50 bg-black p-1 text-[10px] font-bold uppercase tracking-wider">
+        <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-950">
           <button
             type="button"
             onClick={() => {
               setTab('guest');
               setError(null);
             }}
-            className={`flex items-center justify-center gap-1 py-2 ${
-              tab === 'guest' ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-white'
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+              tab === 'guest'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
             <UserRound className="h-3.5 w-3.5" />
-            GUEST
+            Guest
           </button>
           <button
             type="button"
@@ -335,8 +334,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               setTab('otp');
               setError(null);
             }}
-            className={`flex items-center justify-center gap-1 py-2 ${
-              tab === 'otp' ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-white'
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+              tab === 'otp'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
@@ -348,26 +349,28 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               setTab('oauth');
               setError(null);
             }}
-            className={`flex items-center justify-center gap-1 py-2 ${
-              tab === 'oauth' ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-white'
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+              tab === 'oauth'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            OAUTH
+            Social
           </button>
         </div>
 
         {error && (
-          <div className="mb-4 break-words border border-red-500 bg-red-950/60 px-3 py-2 text-xs text-red-200">
+          <div className="mb-4 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
             {error}
           </div>
         )}
 
         {tab === 'guest' && (
-          <form onSubmit={handleGuestSubmit} className="space-y-3">
+          <form onSubmit={handleGuestSubmit} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                FICTITIOUS ALIAS (FOR KMC FORM)
+              <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                Guest name
               </label>
               <div className="flex gap-2">
                 <input
@@ -376,83 +379,83 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                   onChange={(e) => setFictitiousName(e.target.value)}
                   required
                   minLength={2}
-                  className="min-w-0 flex-1 border border-white/30 bg-black px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                  className="cp-input flex-1"
                 />
                 <button
                   type="button"
                   onClick={() => setFictitiousName(generateFictitiousKolkataName())}
-                  className="inline-flex shrink-0 items-center gap-1 border border-amber-500/70 bg-black px-3 py-2 text-[11px] font-bold uppercase text-amber-300 hover:bg-amber-500 hover:text-black"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  RAND
+                  <Shuffle className="h-3.5 w-3.5 text-amber-500" />
+                  Random
                 </button>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  OPTIONAL EMAIL
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Email (optional)
                 </label>
                 <input
                   type="email"
                   value={guestEmail}
                   onChange={(e) => setGuestEmail(e.target.value)}
                   placeholder="Optional"
-                  className="w-full border border-white/25 bg-black px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  className="cp-input"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  OPTIONAL PHONE
+                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                  Phone (optional)
                 </label>
                 <input
                   type="tel"
                   value={guestPhone}
                   onChange={(e) => setGuestPhone(e.target.value)}
                   placeholder="Optional"
-                  className="w-full border border-white/25 bg-black px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  className="cp-input"
                 />
               </div>
             </div>
             <button
               type="submit"
               disabled={busy}
-              className="w-full border-2 border-amber-400 bg-amber-500 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black hover:border-white hover:bg-white disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
             >
-              {busy ? 'INITIALIZING...' : 'PROCEED AS GUEST ALIAS'}
+              {busy ? 'Signing in...' : 'Continue as guest'}
             </button>
           </form>
         )}
 
         {tab === 'otp' && (
-          <form onSubmit={handleVerifyOtp} className="space-y-3">
-            <div className="flex gap-2">
+          <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setOtpChannel('phone')}
-                className={`flex-1 border py-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                className={`rounded-xl border py-2 text-xs font-semibold transition ${
                   otpChannel === 'phone'
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                    : 'border-white/25 text-zinc-400'
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400'
                 }`}
               >
-                MOBILE SMS
+                Mobile SMS
               </button>
               <button
                 type="button"
                 onClick={() => setOtpChannel('email')}
-                className={`flex-1 border py-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                className={`rounded-xl border py-2 text-xs font-semibold transition ${
                   otpChannel === 'email'
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-300'
-                    : 'border-white/25 text-zinc-400'
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400'
                 }`}
               >
-                EMAIL OTP
+                Email OTP
               </button>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                {otpChannel === 'phone' ? 'MOBILE (+91...)' : 'EMAIL ADDRESS'}
+              <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                {otpChannel === 'phone' ? 'Mobile number' : 'Email address'}
               </label>
               <div className="flex gap-2">
                 <input
@@ -461,35 +464,30 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                   onChange={(e) => setOtpDestination(e.target.value)}
                   required
                   placeholder={otpChannel === 'phone' ? '+919830012345' : 'you@example.com'}
-                  className="min-w-0 flex-1 border border-white/30 bg-black px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                  className="cp-input flex-1"
                 />
                 <button
                   type="button"
                   onClick={handleRequestOtp}
                   disabled={busy || otpDestination.trim().length < 5}
-                  className="shrink-0 border border-red-500 bg-red-600 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+                  className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
                 >
-                  {otpRequested ? 'RESEND' : 'SEND'}
+                  {otpRequested ? 'Resend' : 'Send OTP'}
                 </button>
               </div>
             </div>
 
             {devOtpHint && (
-              <div className="flex flex-col gap-2 border-2 border-amber-400 bg-amber-500/15 px-3 py-2.5 text-xs text-amber-300 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-red-400">
-                    LOCAL DEV MODE — NO REAL SMS SENT YET
-                  </p>
-                  <p className="mt-0.5">
-                    USE OTP CODE: <strong className="text-sm text-white">{devOtpHint}</strong>
-                  </p>
-                </div>
+              <div className="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-zinc-800 dark:text-zinc-200">
+                  OTP code: <strong className="text-sm font-extrabold">{devOtpHint}</strong>
+                </p>
                 <button
                   type="button"
                   onClick={() => setOtpCode(devOtpHint)}
-                  className="min-h-[38px] w-full shrink-0 border border-amber-400 bg-amber-500 px-3 py-1.5 text-[11px] font-extrabold uppercase text-black hover:bg-white sm:w-auto"
+                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-400"
                 >
-                  AUTO-FILL
+                  Fill code
                 </button>
               </div>
             )}
@@ -498,8 +496,8 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                      6-DIGIT CODE
+                    <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                      6-digit code
                     </label>
                     <input
                       type="text"
@@ -509,28 +507,28 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                       onChange={(e) => setOtpCode(e.target.value)}
                       required
                       placeholder="123456"
-                      className="w-full border border-white/30 bg-black px-3 py-2 text-sm tracking-widest text-white focus:border-amber-400 focus:outline-none"
+                      className="cp-input tracking-widest"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                      NAME (OPTIONAL)
+                    <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                      Name (optional)
                     </label>
                     <input
                       type="text"
                       value={otpDisplayName}
                       onChange={(e) => setOtpDisplayName(e.target.value)}
-                      placeholder="Display name"
-                      className="w-full border border-white/30 bg-black px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                      placeholder="Your name"
+                      className="cp-input"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
                   disabled={busy || otpCode.trim().length !== 6}
-                  className="w-full border-2 border-amber-400 bg-amber-500 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black hover:border-white hover:bg-white disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
                 >
-                  {busy ? 'VERIFYING...' : 'VERIFY & AUTHENTICATE'}
+                  {busy ? 'Verifying...' : 'Verify & sign in'}
                 </button>
               </>
             )}
@@ -543,12 +541,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               <div className="space-y-1.5">
                 <div
                   ref={googleBtnRef}
-                  className="flex min-h-[44px] w-full items-center justify-center border border-white/40 bg-black p-1"
+                  className="flex min-h-[44px] w-full items-center justify-center"
                 />
                 {!googleBtnReady && (
-                  <p className="text-center text-[10px] uppercase text-amber-400">
-                    LOADING GOOGLE SIGN-IN...
-                  </p>
+                  <p className="text-center text-xs text-zinc-500">Loading Google Sign-In...</p>
                 )}
               </div>
             )}
@@ -558,35 +554,34 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 type="button"
                 onClick={handleAppleSignIn}
                 disabled={busy}
-                className="flex min-h-[44px] w-full items-center justify-center border-2 border-amber-500 bg-black py-2.5 text-xs font-extrabold uppercase tracking-widest text-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-zinc-900 py-2.5 text-sm font-bold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
               >
-                {busy ? 'CONNECTING APPLE...' : 'CONTINUE WITH APPLE'}
+                {busy ? 'Connecting...' : 'Continue with Apple'}
               </button>
             )}
 
             {!googleClientId && !appleClientId && (
-              <div className="space-y-3 border border-amber-500/50 bg-black p-4 text-center">
-                <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  GOOGLE &amp; APPLE SIGN-IN // COMING SOON
+              <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-center dark:border-zinc-800 dark:bg-zinc-900/60">
+                <p className="text-sm font-bold text-zinc-900 dark:text-white">
+                  Google &amp; Apple sign-in coming soon
                 </p>
-                <p className="text-[11px] leading-relaxed text-zinc-300">
-                  Use <strong className="text-white">GUEST ALIAS</strong> for instant anonymous
-                  reporting or verify via <strong className="text-white">OTP</strong> right now.
+                <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Continue with a guest name or sign in via OTP right now.
                 </p>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setTab('guest')}
-                    className="min-h-[40px] border-2 border-amber-400 bg-amber-500 text-[11px] font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white"
+                    className="min-h-[40px] rounded-xl bg-amber-500 text-xs font-bold text-zinc-950 hover:bg-amber-400"
                   >
-                    USE GUEST ALIAS
+                    Use guest
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab('otp')}
-                    className="min-h-[40px] border border-white/40 bg-black text-[11px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300"
+                    className="min-h-[40px] rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
-                    USE OTP LOGIN
+                    Use OTP
                   </button>
                 </div>
               </div>

@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GeoLocation } from '@civicpulse/shared';
-import { Camera, LocateFixed, MapPin, RefreshCw, Upload } from 'lucide-react';
+import { CIVIC_JURISDICTIONS, type GeoLocation } from '@civicpulse/shared';
+import { Camera, LocateFixed, MapPin, RefreshCw, Upload, X } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 
 export interface CapturedPhotoPayload {
@@ -25,7 +25,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [location, setLocation] = useState<GeoLocation | undefined>(undefined);
   const [locBusy, setLocBusy] = useState(false);
-  const [locStatus, setLocStatus] = useState<string>('ACQUIRING GPS TELEMETRY...');
+  const [locStatus, setLocStatus] = useState<string>('Finding your location...');
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -35,12 +35,12 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
 
   const detectCurrentLocation = useCallback(async (): Promise<GeoLocation | undefined> => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setLocStatus('GEO_API UNAVAILABLE // USE LANDMARK LOOKUP IN REPORT');
+      setLocStatus('Location unavailable — search address after capturing');
       return undefined;
     }
 
     setLocBusy(true);
-    setLocStatus('LOCKING HIGH-ACCURACY GPS & STREET ADDRESS...');
+    setLocStatus('Finding your street & ward...');
 
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
@@ -53,32 +53,25 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
           try {
             const resolved = await apiClient.resolveLocation(coords);
             setLocation(resolved);
+            const jCode = resolved.jurisdictionCode ?? 'KMC';
+            const jInfo = CIVIC_JURISDICTIONS[jCode];
             setLocStatus(
-              `WARD ${resolved.wardNumber} [BR-${resolved.boroughRoman}]${resolved.wardMatchSource === 'polygon' ? ' • EXACT' : ''}`,
+              jCode === 'KMC'
+                ? `Ward ${resolved.wardNumber} · ${jInfo.shortName}`
+                : jInfo.shortName,
             );
             setLocBusy(false);
             resolve(resolved);
           } catch {
             setLocation(coords);
-            setLocStatus(
-              `GPS LOCK // ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
-            );
+            setLocStatus(`${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`);
             setLocBusy(false);
             resolve(coords);
           }
         },
-        (err) => {
+        () => {
           setLocBusy(false);
-          const isInsecureHttp =
-            typeof window !== 'undefined' &&
-            window.location.protocol === 'http:' &&
-            window.location.hostname !== 'localhost' &&
-            window.location.hostname !== '127.0.0.1';
-          if (isInsecureHttp) {
-            setLocStatus('HTTPS REQUIRED FOR MOBILE GPS // USE ADDRESS LOOKUP');
-          } else {
-            setLocStatus(`GPS DENIED (${err.message}) // TAP GPS LOCK OR SEARCH ADDRESS`);
-          }
+          setLocStatus('Location permission needed — tap Locate or search address');
           resolve(undefined);
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 },
@@ -91,7 +84,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
       stopCamera();
       setCameraError(null);
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setCameraError('LIVE CAMERA STREAM BLOCKED // USE UPLOAD BUTTON BELOW.');
+        setCameraError('Live camera unavailable in this browser. Use Upload below.');
         return;
       }
       try {
@@ -105,12 +98,8 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
           await videoRef.current.play();
         }
         setCameraActive(true);
-      } catch (err) {
-        setCameraError(
-          err instanceof Error
-            ? `OPTICS DENIED (${err.message}) // USE UPLOAD BUTTON BELOW.`
-            : 'CAMERA PERMISSION DENIED // USE UPLOAD BUTTON BELOW.',
-        );
+      } catch {
+        setCameraError('Camera access blocked. Allow permission or use Upload below.');
       }
     },
     [stopCamera],
@@ -168,20 +157,8 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
   const exactStreet = location?.streetAddress || location?.addressText;
 
   return (
-    <div className="cp-bezel relative">
-      <span className="pointer-events-none absolute left-0 top-0 z-10 h-3 w-3 border-l-2 border-t-2 border-red-500" />
-      <span className="pointer-events-none absolute right-0 top-0 z-10 h-3 w-3 border-r-2 border-t-2 border-red-500" />
-      <span className="pointer-events-none absolute bottom-0 left-0 z-10 h-3 w-3 border-b-2 border-l-2 border-amber-400" />
-      <span className="pointer-events-none absolute bottom-0 right-0 z-10 h-3 w-3 border-b-2 border-r-2 border-amber-400" />
-
-      <div className="flex items-center justify-between gap-2 border-b border-amber-500/40 bg-black px-3 py-2 text-[10px] font-bold uppercase tracking-wider">
-        <span className="truncate text-amber-400">CAM // FEED_01</span>
-        <span className={`shrink-0 ${cameraActive ? 'text-red-500' : 'text-zinc-400'}`}>
-          {cameraActive ? '● REC READY' : '○ STANDBY'}
-        </span>
-      </div>
-
-      <div className="relative aspect-[4/3] w-full bg-black">
+    <div className="cp-card overflow-hidden">
+      <div className="relative aspect-[4/3] w-full bg-zinc-100 dark:bg-zinc-950">
         <video
           ref={videoRef}
           playsInline
@@ -192,26 +169,38 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
 
         {!cameraActive && (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-            <div className="mb-4 border-2 border-amber-500/70 bg-amber-500/10 p-4">
-              <Camera className="h-8 w-8 text-amber-400" />
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <Camera className="h-7 w-7" />
             </div>
-            <p className="text-sm font-bold uppercase tracking-widest text-white">
-              CAPTURE CIVIC EVIDENCE
+            <h2 className="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
+              Snap a civic issue
+            </h2>
+            <p className="mt-1 max-w-xs text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+              Kolkata, Bidhannagar, New Town, Howrah, North &amp; South 24 Parganas.
             </p>
-            <p className="mt-1.5 max-w-xs text-[11px] leading-relaxed text-zinc-400">
-              POINT AT POTHOLES, GARBAGE VATS, WATERLOGGING, BROKEN STREETLIGHTS, OR HAZARDS IN
-              KOLKATA.
-            </p>
-            <button
-              type="button"
-              onClick={() => void startCamera(facingMode)}
-              className="mt-5 inline-flex min-h-[44px] items-center gap-2 border-2 border-amber-400 bg-amber-500 px-5 py-2.5 text-xs font-extrabold uppercase tracking-widest text-black transition hover:border-white hover:bg-white"
-            >
-              <Camera className="h-4 w-4" />
-              ENGAGE LIVE CAMERA
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void startCamera(facingMode)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.98]"
+              >
+                <Camera className="h-4 w-4" />
+                Open camera
+              </button>
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                <Upload className="h-4 w-4" />
+                Upload photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileSelected}
+                  className="hidden"
+                />
+              </label>
+            </div>
             {cameraError && (
-              <p className="mt-4 max-w-sm border border-red-500/80 bg-red-950/50 px-3 py-2 text-[11px] text-red-300">
+              <p className="mt-4 max-w-sm rounded-xl bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
                 {cameraError}
               </p>
             )}
@@ -219,88 +208,71 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
         )}
 
         {cameraActive && (
-          <>
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-20 w-20 border border-amber-400/50" />
-            </div>
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-amber-500/40 bg-black/85 p-3.5 sm:p-4">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = facingMode === 'environment' ? 'user' : 'environment';
-                  setFacingMode(next);
-                  void startCamera(next);
-                }}
-                className="border border-white/40 bg-black px-3 py-2.5 text-xs font-bold uppercase text-white hover:border-amber-400 hover:text-amber-400"
-                title="Flip camera"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/40 to-transparent p-4 pt-10">
+            <button
+              type="button"
+              onClick={() => {
+                const next = facingMode === 'environment' ? 'user' : 'environment';
+                setFacingMode(next);
+                void startCamera(next);
+              }}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition hover:bg-white/30"
+              title="Flip camera"
+              aria-label="Flip camera"
+            >
+              <RefreshCw className="h-5 w-5" />
+            </button>
 
-              <button
-                type="button"
-                onClick={() => void handleCaptureFrame()}
-                className="flex h-12 w-24 items-center justify-center border-2 border-red-500 bg-red-600 text-xs font-extrabold uppercase tracking-widest text-white hover:border-amber-400 hover:bg-amber-500 hover:text-black active:scale-95 sm:h-14 sm:w-28"
-                aria-label="Capture photo"
-              >
-                SNAP
-              </button>
+            <button
+              type="button"
+              onClick={() => void handleCaptureFrame()}
+              className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-white bg-amber-500 shadow-lg transition hover:bg-amber-400 active:scale-95"
+              aria-label="Take photo"
+            >
+              <span className="sr-only">Take photo</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="border border-red-500/70 bg-black px-3 py-2.5 text-[11px] font-bold uppercase text-red-400 hover:bg-red-600 hover:text-white"
-              >
-                ABORT
-              </button>
-            </div>
-          </>
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition hover:bg-white/30"
+              title="Close camera"
+              aria-label="Close camera"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Exact GPS Street Address + Ward Telemetry */}
-      <div className="flex flex-col gap-3 border-t border-amber-500/40 bg-[#07070b] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-red-500" />
-            <span className="break-words">{locStatus}</span>
+      {/* Location bar */}
+      <div className="flex flex-col gap-3 border-t border-zinc-200/80 p-4 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{locStatus}</span>
           </div>
           {exactStreet && (
-            <p className="break-words pl-5 text-xs font-medium leading-snug text-white">
+            <p className="break-words pl-5 text-xs font-medium leading-snug text-zinc-800 dark:text-zinc-200">
               {exactStreet}
             </p>
           )}
           {location && (
-            <p className="pl-5 text-[10px] uppercase tracking-wider text-zinc-400">
-              GPS: {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
-              {location.accuracyMeters ? ` (±${Math.round(location.accuracyMeters)}m)` : ''}
+            <p className="pl-5 text-[11px] text-zinc-400 dark:text-zinc-500">
+              {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
             </p>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0 sm:items-center">
-          <button
-            type="button"
-            onClick={() => void detectCurrentLocation()}
-            disabled={locBusy}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 border border-amber-500/70 bg-amber-500/10 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500 hover:text-black disabled:opacity-50"
-          >
-            <LocateFixed className="h-4 w-4" />
-            {locBusy ? 'LOCKING...' : 'GPS LOCK'}
-          </button>
-
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 border border-white/40 bg-black px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-white hover:border-amber-400 hover:text-amber-300">
-            <Upload className="h-4 w-4" />
-            UPLOAD
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleFileSelected}
-              className="hidden"
-            />
-          </label>
-        </div>
+        <button
+          type="button"
+          onClick={() => void detectCurrentLocation()}
+          disabled={locBusy}
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 hover:text-amber-600 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-amber-400"
+        >
+          <LocateFixed className="h-3.5 w-3.5" />
+          {locBusy ? 'Locating...' : 'Update location'}
+        </button>
       </div>
     </div>
   );

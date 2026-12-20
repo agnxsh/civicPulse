@@ -2,29 +2,31 @@
 
 import { useState } from 'react';
 import {
+  CIVIC_JURISDICTIONS,
   KMC_DEPARTMENTS,
-  KOLKATA_CIVIC_CONTACTS,
   findBoroughByWard,
   generateFictitiousKolkataName,
   resolveAuthorityEmails,
   type AiAnalysisResult,
   type AuthSession,
+  type CivicJurisdictionCode,
   type GeoLocation,
   type GrievanceRecord,
   type KmcDepartmentCode,
   type Severity,
 } from '@civicpulse/shared';
 import {
-  AlertTriangle,
+  AlertCircle,
   CheckCircle2,
   ExternalLink,
   Info,
+  Loader2,
   LocateFixed,
   Mail,
   Search,
   Send,
   Share2,
-  Sparkles,
+  Shuffle,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { CameraCapture, type CapturedPhotoPayload } from './CameraCapture';
@@ -46,60 +48,60 @@ interface QuickIssuePreset {
 
 const QUICK_ISSUE_PRESETS: QuickIssuePreset[] = [
   {
-    label: 'POTHOLE / ROAD',
+    label: 'Pothole',
     departmentCode: 'ROADS',
     subcategory: 'Pothole / Damaged Carriageway',
     severity: 'high',
-    headlinePrefix: 'Deep pothole / damaged carriageway',
+    headlinePrefix: 'Deep pothole / damaged road',
   },
   {
-    label: 'GARBAGE VAT',
+    label: 'Garbage',
     departmentCode: 'SWM',
     subcategory: 'Overflowing Garbage Vat / Compactor',
     severity: 'medium',
-    headlinePrefix: 'Unattended garbage accumulation',
+    headlinePrefix: 'Unattended garbage pile',
   },
   {
-    label: 'WATERLOGGING / DRAIN',
+    label: 'Waterlogging',
     departmentCode: 'DRAINAGE',
     subcategory: 'Waterlogging / Stagnant Street Water',
     severity: 'high',
     headlinePrefix: 'Blocked drain / waterlogging',
   },
   {
-    label: 'STREETLIGHT OUT',
+    label: 'Streetlight',
     departmentCode: 'LIGHTING',
     subcategory: 'Non-Functional Streetlight',
     severity: 'medium',
     headlinePrefix: 'Non-functional streetlight',
   },
   {
-    label: 'WATER PIPE LEAK',
+    label: 'Water leak',
     departmentCode: 'WATER',
     subcategory: 'Burst / Leaking Water Pipeline',
     severity: 'high',
-    headlinePrefix: 'Leaking / burst water pipeline',
+    headlinePrefix: 'Leaking water pipeline',
   },
   {
-    label: 'EXPOSED WIRES',
+    label: 'Exposed wires',
     departmentCode: 'POWER',
     subcategory: 'Low-Hanging / Tangled Overhead Cables',
     severity: 'critical',
-    headlinePrefix: 'Hazardous exposed electrical wiring',
+    headlinePrefix: 'Exposed electrical wiring',
   },
   {
-    label: 'FALLEN TREE',
+    label: 'Fallen tree',
     departmentCode: 'PARKS',
     subcategory: 'Fallen Tree / Hazardous Hanging Branch',
     severity: 'high',
-    headlinePrefix: 'Fallen tree / hazardous branch',
+    headlinePrefix: 'Fallen tree / branch',
   },
   {
-    label: 'UNSAFE BUILDING',
+    label: 'Unsafe building',
     departmentCode: 'BUILDING',
     subcategory: 'Dilapidated / Unsafe Structure',
     severity: 'critical',
-    headlinePrefix: 'Dilapidated / unsafe building structure',
+    headlinePrefix: 'Unsafe building structure',
   },
 ];
 
@@ -132,6 +134,7 @@ export function GrievanceWorkflow({
   const [subcategory, setSubcategory] = useState(KMC_DEPARTMENTS.ROADS.subcategories[0]);
   const [severity, setSeverity] = useState<Severity>('medium');
   const [resolvedLocation, setResolvedLocation] = useState<GeoLocation | undefined>(undefined);
+  const [jurisdictionCode, setJurisdictionCode] = useState<CivicJurisdictionCode>('KMC');
   const [wardNumber, setWardNumber] = useState<number>(46);
   const [streetAddress, setStreetAddress] = useState('');
   const [landmark, setLandmark] = useState('');
@@ -149,6 +152,7 @@ export function GrievanceWorkflow({
 
   const applyResolvedLocation = (loc: GeoLocation) => {
     setResolvedLocation(loc);
+    if (loc.jurisdictionCode) setJurisdictionCode(loc.jurisdictionCode);
     if (loc.wardNumber) setWardNumber(loc.wardNumber);
     if (loc.streetAddress || loc.addressText) {
       setStreetAddress(loc.streetAddress || loc.addressText || '');
@@ -159,15 +163,23 @@ export function GrievanceWorkflow({
   };
 
   const applyPreset = (preset: QuickIssuePreset) => {
-    const place = landmark.trim() || streetAddress.trim() || resolvedLocation?.locality || 'Kolkata';
+    const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+    const place =
+      landmark.trim() || streetAddress.trim() || resolvedLocation?.locality || jurisdiction.regionLabel;
     const borough = findBoroughByWard(wardNumber);
     const dept = KMC_DEPARTMENTS[preset.departmentCode];
     setDepartmentCode(preset.departmentCode);
     setSubcategory(preset.subcategory);
     setSeverity(preset.severity);
     setTitle(`${preset.headlinePrefix} at ${place}`.slice(0, 140));
+    const areaDetail =
+      jurisdictionCode === 'KMC'
+        ? `Ward ${wardNumber}, Borough ${borough.roman}`
+        : jurisdiction.hasWards
+          ? `Ward ${wardNumber}, ${jurisdiction.name}`
+          : jurisdiction.name;
     setDescription(
-      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${streetAddress || place} (Ward ${wardNumber}, Borough ${borough.roman}). This poses an inconvenience and potential safety hazard to local residents and commuters. Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
+      `On-site photographic evidence of ${preset.headlinePrefix.toLowerCase()} at ${streetAddress || place} (${areaDetail}). This poses an inconvenience and potential safety hazard to local residents and commuters. Kindly dispatch the ${dept.name} team for prompt inspection and repair.`,
     );
   };
 
@@ -198,7 +210,7 @@ export function GrievanceWorkflow({
         setDescription(result.summary);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to analyze photo');
+      setError(err instanceof Error ? err.message : 'Could not analyze photo');
     } finally {
       setAnalyzing(false);
     }
@@ -213,7 +225,7 @@ export function GrievanceWorkflow({
 
   const handleRefreshGps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Browser geolocation unavailable. Use the Kolkata address lookup below.');
+      setError('Location access unavailable. Search your street below.');
       return;
     }
     setLocLoading(true);
@@ -228,16 +240,14 @@ export function GrievanceWorkflow({
           });
           applyResolvedLocation(resolved);
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to resolve GPS to KMC ward');
+          setError(err instanceof Error ? err.message : 'Could not find KMC ward');
         } finally {
           setLocLoading(false);
         }
       },
       (err) => {
         setLocLoading(false);
-        setError(
-          `GPS access failed (${err.message}). Search your Kolkata street or landmark below.`,
-        );
+        setError(`Location unavailable (${err.message}). Search your street below.`);
       },
       { enableHighAccuracy: true, timeout: 10000 },
     );
@@ -251,10 +261,10 @@ export function GrievanceWorkflow({
       const res = await apiClient.searchLocation(locSearchQuery.trim());
       setLocSearchResults(res.results);
       if (res.results.length === 0) {
-        setError('No matching Kolkata street/landmark found. Try adding a nearby road or area name.');
+        setError('No matching Kolkata street found. Try adding a nearby road or area.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Address lookup failed');
+      setError(err instanceof Error ? err.message : 'Address search failed');
     } finally {
       setLocLoading(false);
     }
@@ -286,7 +296,9 @@ export function GrievanceWorkflow({
           wardNumber,
           boroughRoman: borough.roman,
           wardMatchSource: resolvedLocation?.wardMatchSource,
-          withinKmcLimits: resolvedLocation?.withinKmcLimits,
+          withinKmcLimits: jurisdictionCode === 'KMC' ? resolvedLocation?.withinKmcLimits : false,
+          jurisdictionCode,
+          jurisdictionName: CIVIC_JURISDICTIONS[jurisdictionCode].name,
         },
         imageBase64: captured.imageBase64,
         mimeType: captured.mimeType,
@@ -296,7 +308,7 @@ export function GrievanceWorkflow({
       setReceipt(record);
       onSubmitted(record);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit grievance');
+      setError(err instanceof Error ? err.message : 'Could not submit report');
     } finally {
       setSubmitting(false);
     }
@@ -313,10 +325,10 @@ export function GrievanceWorkflow({
         try {
           await navigator.share({
             files: [file],
-            title: `KMC Grievance ${record.trackingNumber}`,
+            title: `KMC Report ${record.trackingNumber}`,
             text: messageText,
           });
-          setShareFeedback('Photo + GPS coordinates handed off to your share sheet (pick WhatsApp).');
+          setShareFeedback('Photo and GPS coordinates sent to your share sheet.');
           return;
         } catch (err) {
           if (err instanceof Error && err.name === 'AbortError') return;
@@ -324,12 +336,11 @@ export function GrievanceWorkflow({
       }
     }
 
-    // Fallback: copy full message (with coordinates + photo link) & open KMC WhatsApp chat
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       await navigator.clipboard.writeText(messageText).catch(() => {});
     }
     window.open(record.whatsappDeepLink, '_blank', 'noopener,noreferrer');
-    setShareFeedback('Opened KMC WhatsApp chat with GPS coordinates & evidence photo link.');
+    setShareFeedback('Opened KMC WhatsApp chat with GPS coordinates and photo link.');
   };
 
   const resetFlow = () => {
@@ -343,132 +354,144 @@ export function GrievanceWorkflow({
   };
 
   const borough = findBoroughByWard(wardNumber);
-  const targetEmails = resolveAuthorityEmails(departmentCode, wardNumber);
+  const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+  const targetEmails = resolveAuthorityEmails(departmentCode, wardNumber, jurisdictionCode);
 
   if (receipt) {
+    const receiptJurisdictionCode: CivicJurisdictionCode =
+      receipt.jurisdictionCode ?? receipt.location.jurisdictionCode ?? 'KMC';
+    const receiptJurisdiction = CIVIC_JURISDICTIONS[receiptJurisdictionCode];
+    const officialPortalUrl = receipt.officialPortalUrl || receiptJurisdiction.portalUrl;
     const anyDeliverySucceeded = receipt.attempts.some((a) => a.success);
     const coordsLabel =
       receipt.location.latitude !== undefined && receipt.location.longitude !== undefined
-        ? `${receipt.location.latitude.toFixed(6)}, ${receipt.location.longitude.toFixed(6)}`
+        ? `${receipt.location.latitude.toFixed(5)}, ${receipt.location.longitude.toFixed(5)}`
         : 'N/A';
 
     return (
-      <div className="cp-bezel space-y-4 p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-amber-500/40 pb-4">
+      <div className="cp-card space-y-5 p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="border-2 border-amber-400 bg-amber-500/15 p-2.5 text-amber-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-widest text-white sm:text-base">
-                {anyDeliverySucceeded
-                  ? 'CONFIRMATION // DISPATCHED TO KMC'
-                  : 'CONFIRMATION // REPORT LOGGED'}
+              <h2 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                {anyDeliverySucceeded ? 'Report submitted' : 'Report saved'}
               </h2>
-              <p className="text-xs text-amber-400">
-                REF_ID: <span className="font-bold text-white">{receipt.trackingNumber}</span>
+              <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                {receipt.trackingNumber}
               </p>
-              <p className="text-[10px] text-zinc-400">
-                TIMESTAMP: {new Date(receipt.createdAt).toLocaleString()}
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                {new Date(receipt.createdAt).toLocaleString()}
               </p>
             </div>
           </div>
-          <span className="border border-red-500 bg-red-600/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-red-400">
+          <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold capitalize text-amber-700 dark:text-amber-300">
             {receipt.status.replace(/_/g, ' ')}
           </span>
         </div>
 
         {(captured?.imageBase64 || receipt.photoUrl) && (
-          <div className="flex items-center gap-3 border border-amber-500/30 bg-black p-2.5">
+          <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={captured?.imageBase64 || receipt.photoUrl}
-              alt="Submitted evidence"
-              className="h-16 w-16 shrink-0 border border-amber-500/60 object-cover"
+              alt="Submitted photo"
+              className="h-16 w-16 shrink-0 rounded-xl object-cover"
             />
-            <div className="min-w-0 text-[11px] text-zinc-300">
-              <p className="font-bold uppercase text-amber-400">PHOTO EVIDENCE ATTACHED</p>
-              <p className="mt-0.5 break-words text-white">GPS: {coordsLabel}</p>
+            <div className="min-w-0 text-xs">
+              <p className="font-bold text-zinc-900 dark:text-white">Photo attached</p>
+              <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">GPS: {coordsLabel}</p>
               {receipt.photoUrl && (
                 <a
                   href={receipt.photoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-0.5 block truncate text-[10px] text-amber-300 underline"
+                  className="mt-0.5 block truncate text-[11px] font-medium text-amber-600 underline dark:text-amber-400"
                 >
-                  {receipt.photoUrl}
+                  Open photo link
                 </a>
               )}
             </div>
           </div>
         )}
 
-        <div className="grid gap-3 border border-white/20 bg-black p-4 text-xs text-zinc-200 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs dark:border-zinc-800 dark:bg-zinc-900/60 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <span className="text-amber-400">EXACT STREET ADDRESS:</span>{' '}
-            <strong className="break-words text-white">
+            <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Street address
+            </span>
+            <strong className="mt-0.5 block break-words text-sm font-semibold text-zinc-900 dark:text-white">
               {receipt.location.streetAddress || receipt.kmcPayload.communicationAddress}
             </strong>
           </div>
           <div>
-            <span className="text-amber-400">REPORTER:</span>{' '}
-            <strong className="text-white">{receipt.reporterDisplayName}</strong>{' '}
-            {receipt.isFictitiousReporter && <em className="text-zinc-400">[GUEST ALIAS]</em>}
-          </div>
-          <div>
-            <span className="text-amber-400">SECTOR:</span>{' '}
-            <strong className="text-white">
-              WARD {receipt.kmcPayload.wardNo} ({receipt.kmcPayload.borough})
+            <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Reported by
+            </span>
+            <strong className="text-zinc-900 dark:text-white">
+              {receipt.reporterDisplayName}
             </strong>
           </div>
           <div>
-            <span className="text-amber-400">PREMISES:</span>{' '}
-            <strong className="break-words text-white">{receipt.kmcPayload.premisesOrLandmark}</strong>
+            <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Authority &amp; Area
+            </span>
+            <strong className="text-zinc-900 dark:text-white">
+              {receiptJurisdictionCode === 'KMC'
+                ? `Ward ${receipt.kmcPayload.wardNo} (${receipt.kmcPayload.borough}) · KMC`
+                : receiptJurisdiction.hasWards
+                  ? `Ward ${receipt.kmcPayload.wardNo} · ${receiptJurisdiction.shortName}`
+                  : receiptJurisdiction.name}
+            </strong>
           </div>
           <div>
-            <span className="text-amber-400">DEPT:</span>{' '}
-            <strong className="text-white">{receipt.kmcPayload.departmentName}</strong>
+            <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Landmark
+            </span>
+            <strong className="break-words text-zinc-900 dark:text-white">
+              {receipt.kmcPayload.premisesOrLandmark}
+            </strong>
+          </div>
+          <div>
+            <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Department
+            </span>
+            <strong className="text-zinc-900 dark:text-white">
+              {receipt.kmcPayload.departmentName}
+            </strong>
           </div>
         </div>
 
-        <div>
-          <h3 className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
-            DELIVERY AUDIT TRAIL (PORTAL &rarr; EMAIL)
-          </h3>
-          <div className="space-y-2">
-            {receipt.attempts.map((attempt, idx) => (
-              <div
-                key={`${attempt.channel}-${idx}`}
-                className={`border p-3 text-xs ${
-                  attempt.success
-                    ? 'border-amber-400/70 bg-amber-500/10 text-zinc-100'
-                    : 'border-red-500 bg-red-950/40 text-red-200'
-                }`}
-              >
-                <div className="flex items-center justify-between font-bold uppercase tracking-wider">
-                  <span className="text-amber-400">{attempt.channel.replace(/_/g, ' ')}</span>
-                  <span className={attempt.success ? 'text-white' : 'text-red-400'}>
-                    {attempt.success ? '[DELIVERED]' : '[USE BACKUP BELOW]'}
-                  </span>
-                </div>
-                <p className="mt-1 break-words text-zinc-200">{attempt.message}</p>
-                {attempt.fallbackReason && (
-                  <p className="mt-0.5 break-words text-[11px] text-red-300">
-                    DETAIL: {attempt.fallbackReason}
-                  </p>
-                )}
-                {attempt.referenceId && (
-                  <p className="mt-0.5 break-all text-[11px] text-amber-300">
-                    REF: {attempt.referenceId}
-                  </p>
-                )}
+        <div className="space-y-2">
+          <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400">Delivery status</h3>
+          {receipt.attempts.map((attempt, idx) => (
+            <div
+              key={`${attempt.channel}-${idx}`}
+              className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900/60"
+            >
+              <div className="flex items-center justify-between font-semibold">
+                <span className="capitalize text-zinc-900 dark:text-white">
+                  {attempt.channel.replace(/_/g, ' ')}
+                </span>
+                <span
+                  className={
+                    attempt.success
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }
+                >
+                  {attempt.success ? 'Delivered' : 'Use backup below'}
+                </span>
               </div>
-            ))}
-          </div>
+              <p className="mt-1 break-words text-zinc-600 dark:text-zinc-400">{attempt.message}</p>
+            </div>
+          ))}
         </div>
 
         {shareFeedback && (
-          <div className="border border-amber-400 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+          <div className="rounded-xl bg-amber-500/15 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
             {shareFeedback}
           </div>
         )}
@@ -485,6 +508,8 @@ export function GrievanceWorkflow({
               wardNumber: receipt.kmcPayload.wardNo,
               boroughLabel: receipt.kmcPayload.borough,
               locality: receipt.location.locality,
+              jurisdictionCode: receiptJurisdictionCode,
+              authorityName: receiptJurisdiction.shortName,
               latitude: receipt.location.latitude,
               longitude: receipt.location.longitude,
               createdAt: receipt.createdAt,
@@ -494,42 +519,54 @@ export function GrievanceWorkflow({
           />
         )}
 
-        <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap sm:gap-3">
+        <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap">
           <button
             type="button"
             onClick={() => void handleSharePhotoWithWhatsApp(receipt)}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border-2 border-amber-400 bg-amber-500 px-4 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider text-black hover:border-white hover:bg-white sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 sm:w-auto"
           >
             <Share2 className="h-4 w-4 shrink-0" />
-            SHARE PHOTO + GPS TO WHATSAPP
+            Send photo + GPS on WhatsApp
           </button>
+
+          <a
+            href={officialPortalUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
+          >
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            {receiptJurisdiction.shortName} portal
+          </a>
 
           <a
             href={receipt.whatsappDeepLink}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 border border-amber-400/80 bg-black px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500 hover:text-black sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
           >
             <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            KMC WHATSAPP ({KOLKATA_CIVIC_CONTACTS.kmcWhatsAppDisplay})
+            {receiptJurisdiction.whatsappDisplay
+              ? `WhatsApp (${receiptJurisdiction.whatsappDisplay})`
+              : 'Share via WhatsApp'}
           </a>
 
           {receipt.mailtoFallbackUrl && (
             <a
               href={receipt.mailtoFallbackUrl}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 border border-red-500 bg-red-950/40 px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-600 hover:text-white sm:w-auto"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
             >
               <Mail className="h-3.5 w-3.5 shrink-0" />
-              SEND VIA EMAIL APP
+              Send via email
             </a>
           )}
 
           <button
             type="button"
             onClick={resetFlow}
-            className="min-h-[44px] w-full border border-white/50 bg-black px-4 py-2.5 text-xs font-bold uppercase tracking-widest text-white hover:border-red-500 hover:text-red-400 sm:w-auto"
+            className="min-h-[44px] w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:w-auto"
           >
-            NEW CAPTURE
+            New report
           </button>
         </div>
       </div>
@@ -541,73 +578,74 @@ export function GrievanceWorkflow({
       {!captured ? (
         <div className="space-y-4">
           <CameraCapture onCaptured={handlePhotoCaptured} />
-          <div className="cp-bezel p-4">
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-widest text-amber-400">
-              OPTIONAL FIELD NOTE (E.G. &ldquo;DEEP POTHOLE&rdquo;, &ldquo;BROKEN STREETLIGHT&rdquo;)
+          <div className="cp-card p-4">
+            <label className="mb-1.5 block text-xs font-bold text-zinc-700 dark:text-zinc-300">
+              Add a note (optional)
             </label>
             <input
               type="text"
               value={userNote}
               onChange={(e) => setUserNote(e.target.value)}
-              placeholder="Enter quick context before snapping..."
-              className="w-full border border-white/30 bg-black px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+              placeholder="e.g. Deep pothole near the crossing"
+              className="cp-input"
             />
           </div>
         </div>
       ) : (
         <form onSubmit={handleSubmitGrievance} className="space-y-4">
-          <div className="cp-bezel">
-            <div className="relative h-56 w-full border-b border-amber-500/50 bg-black">
+          <div className="cp-card overflow-hidden">
+            <div className="relative h-60 w-full bg-zinc-100 dark:bg-zinc-950">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={captured.imageBase64}
-                alt="Captured civic issue"
+                alt="Captured issue"
                 className="h-full w-full object-cover"
               />
               <button
                 type="button"
                 onClick={resetFlow}
-                className="absolute right-3 top-3 border border-red-500 bg-black/90 px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest text-red-400 hover:bg-red-600 hover:text-white"
+                className="absolute right-3 top-3 rounded-full bg-black/70 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-black"
               >
-                RETAKE
+                Retake
               </button>
             </div>
 
-            <div className="p-4 sm:p-5">
+            <div className="p-4 sm:p-6">
               {analyzing ? (
-                <div className="flex items-center gap-3 py-6 text-xs font-bold uppercase tracking-widest text-amber-400">
-                  <Sparkles className="h-5 w-5 animate-pulse text-red-500" />
-                  <span>ANALYZING EVIDENCE &amp; RESOLVING STREET ADDRESS + WARD...</span>
+                <div className="flex items-center gap-3 py-6 text-sm font-semibold text-zinc-700 dark:text-zinc-200">
+                  <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
+                  <span>Analyzing photo and finding street address...</span>
                 </div>
               ) : (
                 <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-3">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-400">
-                      <Sparkles className="h-4 w-4 text-red-500" />
-                      KOLKATA GRIEVANCE PACKET
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
+                      Issue details
+                    </h2>
                     {!session && (
                       <button
                         type="button"
                         onClick={onRequireAuth}
-                        className="text-[11px] font-bold uppercase tracking-wider text-amber-400 underline hover:text-white"
+                        className="text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400"
                       >
-                        AUTH: OTP / GOOGLE / APPLE
+                        Sign in instead
                       </button>
                     )}
                   </div>
 
-                  {/* Share CivicPulse Banner right after taking the snap (before submitting!) */}
+                  {/* Share card available immediately after taking the snap */}
                   <ShareBannerPanel
                     data={{
-                      title: title || `Civic Issue in Ward ${wardNumber}`,
+                      title: title || `Civic issue in ${jurisdiction.regionLabel}`,
                       description,
                       departmentCode,
-                      departmentName: KMC_DEPARTMENTS[departmentCode].kmcPortalLabel,
+                      departmentName: KMC_DEPARTMENTS[departmentCode].name,
                       severity,
                       wardNumber,
                       boroughLabel: `Borough ${borough.roman}`,
                       locality: resolvedLocation?.locality || landmark,
+                      jurisdictionCode,
+                      authorityName: jurisdiction.shortName,
                       latitude: resolvedLocation?.latitude ?? captured.location?.latitude ?? 22.5656,
                       longitude: resolvedLocation?.longitude ?? captured.location?.longitude ?? 88.3516,
                     }}
@@ -618,31 +656,31 @@ export function GrievanceWorkflow({
                   {analysis && analysis.problemDetected === false && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 border-2 border-red-500 bg-red-950/40 p-3.5 text-xs text-white"
+                      className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-zinc-800 dark:text-zinc-200"
                     >
-                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                      <div className="space-y-1">
-                        <p className="font-bold uppercase tracking-wider text-amber-400">
-                          NOTICE // EVERYTHING LOOKS FINE — NO PROBLEM DETECTED
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <div>
+                        <p className="font-bold text-zinc-900 dark:text-white">
+                          Everything looks fine — no issue detected
                         </p>
-                        <p className="text-zinc-200">
+                        <p className="mt-0.5 text-zinc-600 dark:text-zinc-300">
                           {analysis.noProblemMessage ??
-                            "There's no problem detected in this photo. Please enter things manually below."}
+                            "There's no problem detected in this photo. Please enter details manually below."}
                         </p>
                       </div>
                     </div>
                   )}
 
                   {error && (
-                    <div className="flex items-center gap-2 border border-red-500 bg-red-950/60 px-3 py-2 text-xs text-red-200">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                    <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
                       <span>{error}</span>
                     </div>
                   )}
 
                   <div>
-                    <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-400">
-                      QUICK-FILL PROBLEM VECTOR (SETS HEADLINE + DEPT)
+                    <p className="mb-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                      Quick select
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {QUICK_ISSUE_PRESETS.map((preset) => (
@@ -650,7 +688,7 @@ export function GrievanceWorkflow({
                           key={preset.label}
                           type="button"
                           onClick={() => applyPreset(preset)}
-                          className="border border-amber-500/60 bg-black px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 transition hover:border-amber-400 hover:bg-amber-500 hover:text-black"
+                          className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-amber-500 dark:hover:text-amber-300"
                         >
                           {preset.label}
                         </button>
@@ -658,129 +696,155 @@ export function GrievanceWorkflow({
                     </div>
                   </div>
 
-                  {/* Location, Exact Street Address & KMC Ward Box */}
-                  <div className="space-y-3 border border-white/25 bg-black p-3.5">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
-                        <span>GEO &amp; KMC WARD</span>
-                        {resolvedLocation?.wardMatchSource === 'polygon' && (
-                          <span className="border border-amber-400 bg-amber-500/20 px-1.5 py-0.5 text-[9px] text-amber-300">
-                            EXACT POLYGON
-                          </span>
-                        )}
-                        {resolvedLocation?.withinKmcLimits === false && (
-                          <span className="border border-red-500 bg-red-600/20 px-1.5 py-0.5 text-[9px] text-red-300">
-                            OUTSIDE KMC LIMIT
-                          </span>
-                        )}
+                  {/* Location & Civic Authority */}
+                  <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                          Location
+                        </span>
+                        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                          {jurisdictionCode === 'KMC'
+                            ? `Ward ${wardNumber} · KMC`
+                            : jurisdiction.shortName}
+                        </span>
                       </div>
                       <button
                         type="button"
                         onClick={handleRefreshGps}
                         disabled={locLoading}
-                        className="inline-flex min-h-[38px] w-full items-center justify-center gap-1 border border-amber-500 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500 hover:text-black disabled:opacity-50 sm:w-auto"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                       >
-                        <LocateFixed className="h-3.5 w-3.5" />
-                        {locLoading ? 'RESOLVING...' : 'GPS LOCK'}
+                        <LocateFixed className="h-3.5 w-3.5 text-amber-500" />
+                        {locLoading ? 'Locating...' : 'Use GPS'}
                       </button>
                     </div>
 
-                    {resolvedLocation && (
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">
-                        GPS COORDS: {resolvedLocation.latitude.toFixed(6)},{' '}
-                        {resolvedLocation.longitude.toFixed(6)}
-                      </p>
-                    )}
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Civic authority
+                      </label>
+                      <select
+                        value={jurisdictionCode}
+                        onChange={(e) => {
+                          const next = e.target.value as CivicJurisdictionCode;
+                          setJurisdictionCode(next);
+                          const maxW = CIVIC_JURISDICTIONS[next].maxWard;
+                          if (maxW && wardNumber > maxW) setWardNumber(1);
+                        }}
+                        className="cp-input font-semibold"
+                      >
+                        {Object.values(CIVIC_JURISDICTIONS).map((j) => (
+                          <option key={j.code} value={j.code}>
+                            {j.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={locSearchQuery}
                         onChange={(e) => setLocSearchQuery(e.target.value)}
-                        placeholder="Search Kolkata street / landmark..."
-                        className="min-w-0 flex-1 border border-white/30 bg-[#07070b] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                        placeholder="Search street (Kolkata, Salt Lake, New Town, Howrah, 24 Pgs)..."
+                        className="cp-input flex-1"
                       />
                       <button
                         type="button"
                         onClick={() => void handleSearchAddress()}
                         disabled={locLoading || locSearchQuery.trim().length < 3}
-                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 border border-white bg-white px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-black hover:border-amber-400 hover:bg-amber-400 disabled:opacity-50"
+                        className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-zinc-900 px-4 text-xs font-bold text-white transition hover:bg-zinc-800 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                       >
                         <Search className="h-3.5 w-3.5" />
-                        FIND
+                        Search
                       </button>
                     </div>
 
                     {locSearchResults.length > 0 && (
-                      <div className="space-y-1 border border-amber-500/50 bg-[#09090d] p-1.5">
-                        {locSearchResults.map((res, idx) => (
-                          <button
-                            key={`${res.latitude}-${res.longitude}-${idx}`}
-                            type="button"
-                            onClick={() => applyResolvedLocation(res)}
-                            className="block w-full border border-transparent px-2.5 py-1.5 text-left text-xs hover:border-amber-400 hover:bg-amber-500/15"
-                          >
-                            <span className="font-bold text-amber-300">
-                              WARD {res.wardNumber} [BR-{res.boroughRoman}] — {res.streetAddress || res.landmark}
-                            </span>
-                            <span className="block truncate text-[10px] text-zinc-400">
-                              {res.addressText}
-                            </span>
-                          </button>
-                        ))}
+                      <div className="space-y-1 rounded-xl border border-zinc-200 bg-white p-1.5 dark:border-zinc-700 dark:bg-zinc-900">
+                        {locSearchResults.map((res, idx) => {
+                          const rCode = res.jurisdictionCode ?? 'KMC';
+                          const rLabel =
+                            rCode === 'KMC'
+                              ? `Ward ${res.wardNumber}`
+                              : CIVIC_JURISDICTIONS[rCode].shortName;
+                          return (
+                            <button
+                              key={`${res.latitude}-${res.longitude}-${idx}`}
+                              type="button"
+                              onClick={() => applyResolvedLocation(res)}
+                              className="block w-full rounded-lg px-3 py-2 text-left text-xs transition hover:bg-amber-500/10"
+                            >
+                              <span className="font-bold text-zinc-900 dark:text-white">
+                                {rLabel} — {res.streetAddress || res.landmark}
+                              </span>
+                              <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {res.addressText}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        EXACT STREET ADDRESS
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Street address
                       </label>
                       <input
                         type="text"
                         value={streetAddress}
                         onChange={(e) => setStreetAddress(e.target.value)}
                         required
-                        placeholder="House/Premises No., Street Name, Locality, Kolkata PIN"
-                        className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                        placeholder="Street name, locality, PIN"
+                        className="cp-input"
                       />
                     </div>
 
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                          KMC WARD (1–144)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={144}
-                          value={wardNumber}
-                          onChange={(e) =>
-                            setWardNumber(Math.min(144, Math.max(1, Number(e.target.value) || 1)))
-                          }
-                          className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                          LANDMARK / PREMISES
+                    <div className={`grid gap-3 ${jurisdiction.hasWards ? 'sm:grid-cols-3' : ''}`}>
+                      {jurisdiction.hasWards && (
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                            Ward (1–{jurisdiction.maxWard ?? 144})
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={jurisdiction.maxWard ?? 144}
+                            value={wardNumber}
+                            onChange={(e) =>
+                              setWardNumber(
+                                Math.min(
+                                  jurisdiction.maxWard ?? 144,
+                                  Math.max(1, Number(e.target.value) || 1),
+                                ),
+                              )
+                            }
+                            className="cp-input font-semibold"
+                          />
+                        </div>
+                      )}
+                      <div className={jurisdiction.hasWards ? 'sm:col-span-2' : ''}>
+                        <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                          Landmark
                         </label>
                         <input
                           type="text"
                           value={landmark}
                           onChange={(e) => setLandmark(e.target.value)}
                           required
-                          placeholder="Nearest crossing, building, or landmark"
-                          className="w-full border border-white/30 bg-[#07070b] px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                          placeholder="Nearest crossing or building"
+                          className="cp-input"
                         />
                       </div>
                     </div>
                   </div>
 
                   {!session && (
-                    <div className="border border-amber-500/40 bg-black p-3">
-                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        GUEST FICTITIOUS ALIAS (ANONYMOUS MODE)
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Reporting as (guest name)
                       </label>
                       <div className="flex gap-2">
                         <input
@@ -789,22 +853,23 @@ export function GrievanceWorkflow({
                           onChange={(e) => setGuestNameOverride(e.target.value)}
                           required
                           minLength={2}
-                          className="min-w-0 flex-1 border border-white/30 bg-[#07070b] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+                          className="cp-input flex-1"
                         />
                         <button
                           type="button"
                           onClick={() => setGuestNameOverride(generateFictitiousKolkataName())}
-                          className="shrink-0 border border-amber-500/70 bg-black px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-amber-300 hover:bg-amber-500 hover:text-black"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         >
-                          SHUFFLE
+                          <Shuffle className="h-3.5 w-3.5 text-amber-500" />
+                          Random
                         </button>
                       </div>
                     </div>
                   )}
 
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                      PROBLEM HEADLINE
+                    <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                      Headline
                     </label>
                     <input
                       type="text"
@@ -812,15 +877,15 @@ export function GrievanceWorkflow({
                       onChange={(e) => setTitle(e.target.value)}
                       required
                       minLength={5}
-                      placeholder="Enter problem headline manually or tap a quick-fill chip above"
-                      className="w-full border border-white/30 bg-black px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                      placeholder="Short summary of the issue"
+                      className="cp-input"
                     />
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        KMC DEPARTMENT
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Department
                       </label>
                       <select
                         value={departmentCode}
@@ -829,49 +894,49 @@ export function GrievanceWorkflow({
                           setDepartmentCode(code);
                           setSubcategory(KMC_DEPARTMENTS[code].subcategories[0]);
                         }}
-                        className="w-full border border-white/30 bg-black px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                        className="cp-input"
                       >
                         {Object.values(KMC_DEPARTMENTS).map((dept) => (
                           <option key={dept.code} value={dept.code}>
-                            {dept.name} ({dept.authority})
+                            {dept.name}
                           </option>
                         ))}
                       </select>
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        COMPLAINT CATEGORY
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Category
                       </label>
                       <input
                         type="text"
                         value={subcategory}
                         onChange={(e) => setSubcategory(e.target.value)}
                         required
-                        className="w-full border border-white/30 bg-black px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                        className="cp-input"
                       />
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                        SEVERITY
+                      <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Priority
                       </label>
                       <select
                         value={severity}
                         onChange={(e) => setSeverity(e.target.value as Severity)}
-                        className="w-full border border-white/30 bg-black px-3 py-2 text-xs uppercase text-white focus:border-amber-400 focus:outline-none"
+                        className="cp-input"
                       >
-                        <option value="low">LOW</option>
-                        <option value="medium">MEDIUM</option>
-                        <option value="high">HIGH</option>
-                        <option value="critical">CRITICAL</option>
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="critical">Urgent</option>
                       </select>
                     </div>
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                      FORMAL GRIEVANCE DESCRIPTION
+                    <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                      Description
                     </label>
                     <textarea
                       rows={4}
@@ -879,40 +944,46 @@ export function GrievanceWorkflow({
                       onChange={(e) => setDescription(e.target.value)}
                       required
                       minLength={20}
-                      placeholder="Describe the civic issue, exact spot, and hazard (min 20 characters)..."
-                      className="w-full border border-white/30 bg-black px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+                      placeholder="Describe the issue and exact spot..."
+                      className="cp-input"
                     />
                   </div>
 
-                  <div className="border border-red-500/60 bg-red-950/20 p-3 text-xs">
-                    <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400">
-                      <Mail className="h-3.5 w-3.5 text-red-500" />
-                      DISPATCH VECTOR: BOROUGH {borough.roman} // WARD {wardNumber}
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        Sending to {jurisdiction.name}
+                      </p>
+                      <a
+                        href={jurisdiction.portalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                      >
+                        Official site <ExternalLink className="h-3 w-3" />
+                      </a>
                     </div>
-                    <p className="mt-1 break-words text-[11px] text-zinc-300">
-                      PRIMARY: KMC PORTAL SCHEMA &rarr; FALLBACK EMAIL:{' '}
-                      <span className="break-all text-white">{targetEmails.join(', ')}</span>
+                    <p className="mt-0.5 break-all text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {targetEmails.join(', ')}
                     </p>
-                    <label className="mt-2 flex items-center gap-2 text-[11px] text-zinc-200">
+                    <label className="mt-2.5 flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">
                       <input
                         type="checkbox"
                         checked={preferEmailFallback}
                         onChange={(e) => setPreferEmailFallback(e.target.checked)}
-                        className="accent-red-600"
+                        className="h-4 w-4 rounded accent-amber-500"
                       />
-                      BYPASS PORTAL AND SEND DIRECTLY VIA OFFICIAL KMC EMAIL
+                      Send directly via email
                     </label>
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 border-2 border-red-500 bg-red-600 py-3.5 text-xs font-extrabold uppercase tracking-[0.2em] text-white transition hover:border-amber-400 hover:bg-amber-500 hover:text-black disabled:opacity-50"
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3.5 text-sm font-extrabold text-zinc-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
-                    {submitting
-                      ? 'TRANSMITTING TO KOLKATA AUTHORITIES...'
-                      : 'TRANSMIT GRIEVANCE NOW'}
+                    {submitting ? 'Submitting report...' : 'Submit report'}
                   </button>
                 </div>
               )}
