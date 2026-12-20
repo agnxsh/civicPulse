@@ -1,18 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-sans',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'CivicPulse Kolkata',
   description:
-    'Snap a photo of civic issues in Kolkata, submit a report to KMC, and share on WhatsApp or Instagram.',
+    'Snap a photo of civic issues across Greater Kolkata, submit a report to local civic bodies, and share on WhatsApp or Instagram.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -49,8 +41,14 @@ const themeInitScript = `
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={plusJakartaSans.variable} suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-[100dvh] bg-zinc-50 font-sans text-zinc-900 antialiased selection:bg-amber-400 selection:text-zinc-950 dark:bg-[#0a0a0c] dark:text-zinc-100">
