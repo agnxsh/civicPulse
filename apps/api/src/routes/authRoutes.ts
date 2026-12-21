@@ -8,8 +8,13 @@ import {
   generateFictitiousKolkataName,
 } from '@civicpulse/shared';
 import type { AuthService } from '../services/authService.js';
+import type { ContentModerationService } from '../services/contentModerationService.js';
 
-export async function registerAuthRoutes(app: FastifyInstance, authService: AuthService) {
+export async function registerAuthRoutes(
+  app: FastifyInstance,
+  authService: AuthService,
+  moderationService: ContentModerationService,
+) {
   app.get('/api/v1/auth/providers', async () => {
     return authService.getProvidersConfig();
   });
@@ -22,6 +27,15 @@ export async function registerAuthRoutes(app: FastifyInstance, authService: Auth
     const parsed = GuestAuthRequestSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid guest login payload', issues: parsed.error.issues });
+    }
+    if (parsed.data.fictitiousName) {
+      const nameCheck = moderationService.checkText([parsed.data.fictitiousName]);
+      if (nameCheck.status === 'rejected') {
+        return reply.status(422).send({
+          error: nameCheck.reason || 'Display name violates CivicPulse community safety guidelines.',
+          moderation: nameCheck,
+        });
+      }
     }
     const session = await authService.createGuestSession(parsed.data);
     return reply.status(201).send(session);
@@ -44,6 +58,15 @@ export async function registerAuthRoutes(app: FastifyInstance, authService: Auth
     const parsed = OtpVerifySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({ error: 'Invalid OTP verification payload', issues: parsed.error.issues });
+    }
+    if (parsed.data.displayName) {
+      const nameCheck = moderationService.checkText([parsed.data.displayName]);
+      if (nameCheck.status === 'rejected') {
+        return reply.status(422).send({
+          error: nameCheck.reason || 'Display name violates CivicPulse community safety guidelines.',
+          moderation: nameCheck,
+        });
+      }
     }
     try {
       const session = await authService.verifyOtp(parsed.data);

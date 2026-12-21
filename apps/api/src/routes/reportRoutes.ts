@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AnalyzePhotoRequestSchema, KMC_BOROUGHS, KMC_DEPARTMENTS } from '@civicpulse/shared';
 import { enrichKolkataLocation, searchKolkataLocations } from '../services/geocodingService.js';
+import type { ContentModerationService } from '../services/contentModerationService.js';
 import type { VisionReportService } from '../services/visionReportService.js';
 
 const ResolveLocationSchema = z.object({
@@ -18,6 +19,7 @@ const ResolveLocationSchema = z.object({
 export async function registerReportRoutes(
   app: FastifyInstance,
   visionService: VisionReportService,
+  moderationService: ContentModerationService,
 ) {
   app.get('/api/v1/kolkata/directory', async () => {
     return {
@@ -53,6 +55,25 @@ export async function registerReportRoutes(
       return reply.status(400).send({
         error: 'Invalid photo analysis request',
         issues: parsed.error.issues,
+      });
+    }
+
+    const modCheck = await moderationService.moderateContent({
+      textFields: [
+        parsed.data.userNote,
+        parsed.data.location?.streetAddress,
+        parsed.data.location?.landmark,
+        parsed.data.location?.locality,
+      ],
+      imageBase64: parsed.data.imageBase64,
+      mimeType: parsed.data.mimeType,
+    });
+    if (modCheck.status === 'rejected') {
+      return reply.status(422).send({
+        error:
+          modCheck.reason ||
+          'This photo or note violates CivicPulse safety guidelines and cannot be uploaded.',
+        moderation: modCheck,
       });
     }
 

@@ -6,6 +6,7 @@ import { registerAuthRoutes } from './routes/authRoutes.js';
 import { registerGrievanceRoutes } from './routes/grievanceRoutes.js';
 import { registerReportRoutes } from './routes/reportRoutes.js';
 import { AuthService } from './services/authService.js';
+import { ContentModerationService } from './services/contentModerationService.js';
 import { GrievanceSubmissionPipeline } from './services/submission/submissionPipeline.js';
 import { VisionReportService } from './services/visionReportService.js';
 import { JsonStore } from './store/jsonStore.js';
@@ -28,6 +29,7 @@ export async function buildApp(overrideConfig?: Partial<AppConfig>) {
 
   const store = new JsonStore(config.dataDir);
   const authService = new AuthService(config, store);
+  const moderationService = new ContentModerationService(config);
   const visionService = new VisionReportService(config);
   const pipeline = new GrievanceSubmissionPipeline(config);
 
@@ -38,9 +40,9 @@ export async function buildApp(overrideConfig?: Partial<AppConfig>) {
     aiProvider: config.aiProvider,
   }));
 
-  await registerAuthRoutes(app, authService);
-  await registerReportRoutes(app, visionService);
-  await registerGrievanceRoutes(app, config, authService, pipeline, store);
+  await registerAuthRoutes(app, authService, moderationService);
+  await registerReportRoutes(app, visionService, moderationService);
+  await registerGrievanceRoutes(app, config, authService, pipeline, store, moderationService);
 
   return app;
 }

@@ -231,6 +231,28 @@ export type GrievanceStatus = z.infer<typeof GrievanceStatusSchema>;
 export const ResolutionStatusSchema = z.enum(['unresolved', 'in_progress', 'resolved']);
 export type ResolutionStatus = z.infer<typeof ResolutionStatusSchema>;
 
+export const ModerationStatusSchema = z.enum(['approved', 'rejected', 'pending_review']);
+export type ModerationStatus = z.infer<typeof ModerationStatusSchema>;
+
+export const ModerationCategorySchema = z.enum([
+  'sexual_content',
+  'hate_speech',
+  'offensive_harassment',
+  'graphic_violence',
+  'unverified_media',
+]);
+export type ModerationCategory = z.infer<typeof ModerationCategorySchema>;
+
+export const ModerationDecisionSchema = z.object({
+  status: ModerationStatusSchema,
+  feedVisible: z.boolean(),
+  categories: z.array(ModerationCategorySchema).default([]),
+  reason: z.string().max(400).optional(),
+  checkedAt: z.string(),
+  provider: z.enum(['lexical', 'gemini', 'openai', 'hybrid']),
+});
+export type ModerationDecision = z.infer<typeof ModerationDecisionSchema>;
+
 export const UpdateResolutionRequestSchema = z.object({
   resolutionStatus: ResolutionStatusSchema,
 });
@@ -244,6 +266,10 @@ export const GrievanceRecordSchema = z.object({
   status: GrievanceStatusSchema,
   resolutionStatus: ResolutionStatusSchema.optional(),
   resolvedAt: z.string().optional(),
+  moderationStatus: ModerationStatusSchema.optional(),
+  feedVisible: z.boolean().optional(),
+  moderationReason: z.string().max(400).optional(),
+  moderationCategories: z.array(ModerationCategorySchema).optional(),
   userId: z.string(),
   reporterDisplayName: z.string(),
   reporterAuthProvider: AuthProviderSchema,

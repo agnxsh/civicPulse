@@ -12,6 +12,7 @@ import {
   type CreateGrievanceRequest,
   type GrievanceRecord,
   type GrievanceStatus,
+  type ModerationDecision,
   type SubmissionAttempt,
   type UserProfile,
 } from '@civicpulse/shared';
@@ -51,17 +52,22 @@ export class GrievanceSubmissionPipeline {
     input: CreateGrievanceRequest,
     user: UserProfile,
     requestOrigin?: string,
+    moderation?: ModerationDecision,
   ): Promise<GrievanceRecord> {
     const now = new Date().toISOString();
     const id = `grv_${crypto.randomUUID()}`;
     const shortCode = crypto.randomBytes(3).toString('hex').toUpperCase();
     const trackingNumber = `KOL-${new Date().getFullYear()}-${shortCode}`;
 
-    // Save photo to disk so WhatsApp / Email recipients get a real clickable HTTPS image link
-    await this.persistEvidencePhoto(id, input.imageBase64, input.mimeType).catch(() => {});
+    const isFeedVisible = moderation ? moderation.feedVisible : true;
+
+    // Save photo to disk only when content passed safety screening
+    if (isFeedVisible) {
+      await this.persistEvidencePhoto(id, input.imageBase64, input.mimeType).catch(() => {});
+    }
 
     const origin = (requestOrigin || this.config.publicBaseUrl || '').replace(/\/+$/, '');
-    const photoUrl = origin ? `${origin}/api/v1/grievances/${id}/photo` : undefined;
+    const photoUrl = isFeedVisible && origin ? `${origin}/api/v1/grievances/${id}/photo` : undefined;
 
     const enrichedLocation = await enrichKolkataLocation(input.location);
     const enrichedInput: CreateGrievanceRequest = {
@@ -157,6 +163,11 @@ export class GrievanceSubmissionPipeline {
       createdAt: now,
       updatedAt: now,
       status,
+      resolutionStatus: 'unresolved',
+      moderationStatus: moderation?.status ?? 'approved',
+      feedVisible: isFeedVisible,
+      moderationReason: moderation?.reason,
+      moderationCategories: moderation?.categories,
       userId: user.id,
       reporterDisplayName: kmcPayload.complainantName,
       reporterAuthProvider: user.provider,

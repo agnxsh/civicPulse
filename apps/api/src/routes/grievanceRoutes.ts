@@ -10,6 +10,7 @@ import {
 } from '@civicpulse/shared';
 import type { AppConfig } from '../config.js';
 import type { AuthService } from '../services/authService.js';
+import type { ContentModerationService } from '../services/contentModerationService.js';
 import type { GrievanceSubmissionPipeline } from '../services/submission/submissionPipeline.js';
 import type { JsonStore } from '../store/jsonStore.js';
 
@@ -48,6 +49,7 @@ export async function registerGrievanceRoutes(
   authService: AuthService,
   pipeline: GrievanceSubmissionPipeline,
   store: JsonStore,
+  moderationService: ContentModerationService,
 ) {
   app.post('/api/v1/grievances', async (request, reply) => {
     const parsed = CreateGrievanceRequestSchema.safeParse(request.body);
@@ -59,6 +61,23 @@ export async function registerGrievanceRoutes(
     }
 
     let user = await authService.verifyBearerToken(request.headers.authorization);
+    const candidateDisplayName =
+      parsed.data.reporterOverrideName?.trim() || user?.displayName || 'Citizen Reporter';
+
+    // Strict content moderation gate BEFORE persisting, publishing to Feed, or emailing authorities
+    const moderation = await moderationService.moderateSubmission(
+      parsed.data,
+      candidateDisplayName,
+    );
+    if (moderation.status === 'rejected') {
+      return reply.status(422).send({
+        error:
+          moderation.reason ||
+          'Report blocked: offensive language, hate speech, and sexualized content are strictly prohibited.',
+        moderation,
+      });
+    }
+
     let ephemeralGuestSession;
     if (!user) {
       ephemeralGuestSession = await authService.createGuestSession({
@@ -75,7 +94,7 @@ export async function registerGrievanceRoutes(
     const host = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
     const requestOrigin = config.publicBaseUrl || (host ? `${proto}://${host}` : undefined);
 
-    const record = await pipeline.submit(parsed.data, user, requestOrigin);
+    const record = await pipeline.submit(parsed.data, user, requestOrigin, moderation);
     await store.saveGrievance(record);
 
     if (ephemeralGuestSession) {
@@ -91,7 +110,26 @@ export async function registerGrievanceRoutes(
     const filter = query.filter === 'resolved' || query.filter === 'unresolved' ? query.filter : 'all';
 
     const all = await store.listAllGrievances(200);
-    const feedAll = all.map(toPublicFeedItem);
+    // Strict defense-in-depth feed filter: never surface rejected, pending_review, hidden, or lexically unsafe records
+    const safeRecords = all.filter((record) => {
+      if (record.feedVisible === false) return false;
+      if (record.moderationStatus === 'rejected' || record.moderationStatus === 'pending_review') {
+        return false;
+      }
+      const lexicalCheck = moderationService.checkText([
+        record.title,
+        record.description,
+        record.complaintSubcategory,
+        record.reporterDisplayName,
+        record.location.streetAddress,
+        record.location.addressText,
+        record.location.landmark,
+        record.location.locality,
+      ]);
+      return lexicalCheck.status === 'approved';
+    });
+
+    const feedAll = safeRecords.map(toPublicFeedItem);
     const resolvedCount = feedAll.filter((item) => item.resolutionStatus === 'resolved').length;
     const unresolvedCount = feedAll.length - resolvedCount;
 
@@ -153,6 +191,15 @@ export async function registerGrievanceRoutes(
     const { id } = request.params as { id: string };
     if (!/^grv_[a-f0-9-]+$/i.test(id)) {
       return reply.status(400).send({ error: 'Invalid grievance ID' });
+    }
+    const existing = await store.getGrievanceById(id);
+    if (
+      existing &&
+      (existing.feedVisible === false ||
+        existing.moderationStatus === 'rejected' ||
+        existing.moderationStatus === 'pending_review')
+    ) {
+      return reply.status(404).send({ error: 'Photo evidence is not publicly available' });
     }
     const photosDir = path.resolve(config.dataDir, 'photos');
     for (const [ext, mime] of [

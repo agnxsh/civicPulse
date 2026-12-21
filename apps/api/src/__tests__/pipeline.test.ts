@@ -266,4 +266,114 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
 
     await app.close();
   });
+
+  it('strictly blocks offensive, hateful, and sexualized content from appearing on the feed', async () => {
+    const tmpDir = path.join(os.tmpdir(), `civicpulse-mod-${Date.now()}`);
+    const app = await buildApp({
+      nodeEnv: 'test',
+      dataDir: tmpDir,
+      aiProvider: 'heuristic',
+      submissionMode: 'dry_run',
+    });
+
+    // 1. Offensive custom guest alias rejected
+    const badGuest = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/guest',
+      payload: { fictitiousName: 'F*ck You Idiot' },
+    });
+    expect(badGuest.statusCode).toBe(422);
+
+    // Valid guest session
+    const goodGuest = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/guest',
+      payload: { fictitiousName: 'Rohan Banerjee' },
+    });
+    expect(goodGuest.statusCode).toBe(201);
+    const { token } = goodGuest.json();
+
+    // 2. Sexualized note blocked at photo analysis stage
+    const badAnalyze = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/analyze',
+      payload: {
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+        userNote: 'Check out these nudes and p0rn links here',
+      },
+    });
+    expect(badAnalyze.statusCode).toBe(422);
+    expect(badAnalyze.json().moderation.categories).toContain('sexual_content');
+
+    // 3. Hate speech blocked at submission stage (never saved to feed)
+    const badHateSubmit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/grievances',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        title: 'Broken road near Park Street',
+        description: 'This area is ruined because we should kill all muslims and dalits right now.',
+        departmentCode: 'ROADS',
+        complaintSubcategory: 'Pothole / Damaged Carriageway',
+        severity: 'high',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+      },
+    });
+    expect(badHateSubmit.statusCode).toBe(422);
+    expect(badHateSubmit.json().moderation.categories).toContain('hate_speech');
+
+    // 4. Obfuscated profanity / abuse blocked at submission stage
+    const badProfanitySubmit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/grievances',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        title: 'M.a.d.a.r.c.h.o.d ward office never fixes anything',
+        description: 'These f*cking b1tches at the corporation never repair the damaged asphalt road.',
+        departmentCode: 'ROADS',
+        complaintSubcategory: 'Pothole / Damaged Carriageway',
+        severity: 'high',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+      },
+    });
+    expect(badProfanitySubmit.statusCode).toBe(422);
+
+    // Verify public feed is still 100% empty after all blocked attempts
+    const emptyFeed = await app.inject({ method: 'GET', url: '/api/v1/feed' });
+    expect(emptyFeed.statusCode).toBe(200);
+    expect(emptyFeed.json().total).toBe(0);
+
+    // 5. Legitimate civic report with words like "cracked", "sewer", "carcass", "grass" passes cleanly!
+    const cleanSubmit = await app.inject({
+      method: 'POST',
+      url: '/api/v1/grievances',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        title: 'Cracked asphalt and blocked sewer drain near Park Street',
+        description:
+          'Deep cracked pothole next to an overflowing sewer drain with overgrown grass and a dead animal carcass blocking pedestrians.',
+        departmentCode: 'DRAINAGE',
+        complaintSubcategory: 'Blocked Gully Pit / Roadside Drain',
+        severity: 'high',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+      },
+    });
+    expect(cleanSubmit.statusCode).toBe(201);
+    expect(cleanSubmit.json().moderationStatus).toBe('approved');
+    expect(cleanSubmit.json().feedVisible).toBe(true);
+
+    const feedAfterClean = await app.inject({ method: 'GET', url: '/api/v1/feed' });
+    expect(feedAfterClean.statusCode).toBe(200);
+    expect(feedAfterClean.json().total).toBe(1);
+
+    await app.close();
+  });
 });
