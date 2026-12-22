@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { GrievanceRecord, ResolutionStatus, UserProfile } from '@civicpulse/shared';
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const HISTORICAL_SEED_PATH = path.resolve(MODULE_DIR, '../data/historical-grievances.json');
 
 export interface OtpChallengeRecord {
   channel: 'phone' | 'email';
@@ -28,20 +32,51 @@ const EMPTY_DB: DatabaseShape = {
  */
 export class JsonStore {
   private readonly filePath: string;
+  private readonly seedHistorical: boolean;
   private state: DatabaseShape = structuredClone(EMPTY_DB);
   private loaded = false;
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, options?: { seedHistorical?: boolean }) {
     this.filePath = path.resolve(dataDir, 'civicpulse-db.json');
+    this.seedHistorical = options?.seedHistorical ?? false;
   }
 
   private async ensureLoaded(): Promise<void> {
     if (this.loaded) return;
+    let needsPersist = false;
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
       this.state = { ...structuredClone(EMPTY_DB), ...JSON.parse(raw) };
     } catch {
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
+      needsPersist = true;
+    }
+
+    if (this.seedHistorical) {
+      try {
+        const seedRaw = await fs.readFile(HISTORICAL_SEED_PATH, 'utf8');
+        const seedRecords = JSON.parse(seedRaw) as GrievanceRecord[];
+        const existingIds = new Set(this.state.grievances.map((g) => g.id));
+        let added = false;
+        for (const rec of seedRecords) {
+          if (!existingIds.has(rec.id)) {
+            this.state.grievances.push(rec);
+            existingIds.add(rec.id);
+            added = true;
+          }
+        }
+        if (added) {
+          this.state.grievances.sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          );
+          needsPersist = true;
+        }
+      } catch {
+        // Optional historical seed file not present
+      }
+    }
+
+    if (needsPersist) {
       await this.persist();
     }
     this.loaded = true;

@@ -65,6 +65,7 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
   const [counts, setCounts] = useState({ total: 0, resolved: 0, unresolved: 0 });
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
   const loadFeed = useCallback(
@@ -179,7 +180,9 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
             const jInfo = CIVIC_JURISDICTIONS[jCode];
             const isResolved = item.resolutionStatus === 'resolved';
             const isInProgress = item.resolutionStatus === 'in_progress';
-            const photoSrc = item.photoUrl || item.imagePreviewDataUrl;
+            const photoSrc = failedPhotoIds[item.id]
+              ? undefined
+              : item.photoUrl || item.imagePreviewDataUrl;
             const mapsUrl = `https://www.google.com/maps?q=${item.location.latitude},${item.location.longitude}`;
             const streetText =
               item.location.streetAddress ||
@@ -196,6 +199,11 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
                       src={photoSrc}
                       alt={item.title}
                       loading="lazy"
+                      onError={() =>
+                        setFailedPhotoIds((prev) =>
+                          prev[item.id] ? prev : { ...prev, [item.id]: true },
+                        )
+                      }
                       className="h-full w-full object-cover"
                     />
                     <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">

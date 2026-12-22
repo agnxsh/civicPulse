@@ -27,7 +27,7 @@ export async function buildApp(overrideConfig?: Partial<AppConfig>) {
     limits: { fileSize: 12 * 1024 * 1024 },
   });
 
-  const store = new JsonStore(config.dataDir);
+  const store = new JsonStore(config.dataDir, { seedHistorical: config.nodeEnv !== 'test' });
   const authService = new AuthService(config, store);
   const moderationService = new ContentModerationService(config);
   const visionService = new VisionReportService(config);

@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json && mkdir -p dist/data && cp src/data/kmc-wards.json dist/data/kmc-wards.json",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/data && cp src/data/kmc-wards.json dist/data/kmc-wards.json && cp src/data/historical-grievances.json dist/data/historical-grievances.json",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
