@@ -1,13 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CIVIC_JURISDICTIONS,
+  KMC_DEPARTMENTS,
+  type CivicJurisdictionCode,
+  type KmcDepartmentCode,
   type PublicFeedItem,
+  type Severity,
   type SlaEscalationResponse,
 } from '@civicly/shared';
 import {
   AlertTriangle,
+  ArrowUpDown,
   Camera,
   CheckCircle2,
   Clock,
@@ -16,7 +21,9 @@ import {
   MapPin,
   RefreshCw,
   RotateCcw,
+  Search,
   ShieldAlert,
+  SlidersHorizontal,
   ThumbsUp,
   User,
   X,
@@ -85,12 +92,23 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
   const [escalationModal, setEscalationModal] = useState<SlaEscalationResponse | null>(null);
   const [copiedRti, setCopiedRti] = useState(false);
 
+  // Feed filters & sorting
+  const [searchQuery, setSearchQuery] = useState('');
+  const [deptFilter, setDeptFilter] = useState<'all' | KmcDepartmentCode>('all');
+  const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all');
+  const [jurisdictionFilter, setJurisdictionFilter] = useState<'all' | CivicJurisdictionCode>('all');
+  const [slaOnly, setSlaOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<
+    'newest' | 'oldest' | 'most_affected' | 'highest_severity' | 'sla_overdue'
+  >('newest');
+  const [showFilters, setShowFilters] = useState(false);
+
   const loadFeed = useCallback(
     async (selectedFilter: 'all' | 'unresolved' | 'resolved' = filter) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await apiClient.listPublicFeed({ filter: selectedFilter, limit: 50 });
+        const res = await apiClient.listPublicFeed({ filter: selectedFilter, limit: 100 });
         setItems(res.items);
         setCounts({
           total: res.total,
@@ -212,6 +230,80 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
     reader.readAsDataURL(file);
   };
 
+  const activeFilterCount =
+    (deptFilter !== 'all' ? 1 : 0) +
+    (severityFilter !== 'all' ? 1 : 0) +
+    (jurisdictionFilter !== 'all' ? 1 : 0) +
+    (slaOnly ? 1 : 0) +
+    (searchQuery.trim() ? 1 : 0);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const sevRank: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
+
+    const matching = items.filter((item) => {
+      if (deptFilter !== 'all' && item.departmentCode !== deptFilter) return false;
+      if (severityFilter !== 'all' && item.severity !== severityFilter) return false;
+      const jCode = item.jurisdictionCode ?? item.location.jurisdictionCode ?? 'KMC';
+      if (jurisdictionFilter !== 'all' && jCode !== jurisdictionFilter) return false;
+      if (slaOnly && !item.slaBreached) return false;
+      if (q) {
+        const hay = [
+          item.title,
+          item.description,
+          item.trackingNumber,
+          item.departmentName,
+          item.complaintSubcategory,
+          item.location.streetAddress,
+          item.location.addressText,
+          item.location.landmark,
+          item.location.locality,
+          item.location.wardNumber ? `ward ${item.location.wardNumber}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...matching].sort((a, b) => {
+      switch (sortBy) {
+        case 'oldest':
+          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        case 'most_affected':
+          return (
+            (b.endorsementCount ?? 1) - (a.endorsementCount ?? 1) ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+        case 'highest_severity':
+          return (
+            sevRank[b.severity] - sevRank[a.severity] ||
+            (b.endorsementCount ?? 1) - (a.endorsementCount ?? 1)
+          );
+        case 'sla_overdue':
+          return (
+            Number(Boolean(b.slaBreached)) - Number(Boolean(a.slaBreached)) ||
+            sevRank[b.severity] - sevRank[a.severity] ||
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          );
+        case 'newest':
+        default:
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+    });
+  }, [items, searchQuery, deptFilter, severityFilter, jurisdictionFilter, slaOnly, sortBy]);
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setDeptFilter('all');
+    setSeverityFilter('all');
+    setJurisdictionFilter('all');
+    setSlaOnly(false);
+    setSortBy('newest');
+  };
+
   return (
     <div className="space-y-4">
       {/* Filter & Refresh Header */}
@@ -250,6 +342,121 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
         </button>
       </div>
 
+      {/* Search, Sort & Filter Controls */}
+      <div className="cp-card space-y-2.5 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search ward, street, issue, or ID..."
+              className="cp-input py-2 pl-8 text-xs"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <ArrowUpDown className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-emerald-500" />
+              <select
+                aria-label="Sort reports"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="cp-input py-2 pl-8 pr-6 text-xs font-semibold"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="most_affected">Most affected</option>
+                <option value="highest_severity">Highest priority</option>
+                <option value="sla_overdue">SLA overdue first</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                showFilters || activeFilterCount > 0
+                  ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+            </button>
+          </div>
+        </div>
+
+        {showFilters && (
+          <div className="grid gap-2 border-t border-zinc-200/80 pt-2.5 dark:border-zinc-800 sm:grid-cols-4">
+            <select
+              aria-label="Filter by department"
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value as 'all' | KmcDepartmentCode)}
+              className="cp-input py-1.5 text-xs"
+            >
+              <option value="all">All departments</option>
+              {Object.values(KMC_DEPARTMENTS).map((d) => (
+                <option key={d.code} value={d.code}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by priority"
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value as 'all' | Severity)}
+              className="cp-input py-1.5 text-xs"
+            >
+              <option value="all">All priorities</option>
+              <option value="critical">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+
+            <select
+              aria-label="Filter by civic authority"
+              value={jurisdictionFilter}
+              onChange={(e) =>
+                setJurisdictionFilter(e.target.value as 'all' | CivicJurisdictionCode)
+              }
+              className="cp-input py-1.5 text-xs"
+            >
+              <option value="all">All authorities</option>
+              {Object.values(CIVIC_JURISDICTIONS).map((j) => (
+                <option key={j.code} value={j.code}>
+                  {j.shortName}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={slaOnly}
+                  onChange={(e) => setSlaOnly(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-emerald-500"
+                />
+                SLA breached
+              </label>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="text-[11px] font-bold text-emerald-600 hover:underline dark:text-emerald-400"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       {error && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300">
           {error}
@@ -260,22 +467,35 @@ export function PublicFeed({ refreshSignal = 0 }: PublicFeedProps) {
         <div className="cp-card p-10 text-center text-xs font-medium text-zinc-500 dark:text-zinc-400">
           Loading latest reports...
         </div>
-      ) : items.length === 0 ? (
-        <div className="cp-card p-10 text-center">
+      ) : filteredItems.length === 0 ? (
+        <div className="cp-card space-y-2 p-10 text-center">
           <p className="text-sm font-bold text-zinc-900 dark:text-white">
-            {filter === 'resolved'
-              ? 'No resolved reports yet'
-              : filter === 'unresolved'
-                ? 'No unresolved reports right now'
-                : 'No reports in the feed yet'}
+            {activeFilterCount > 0
+              ? 'No reports match your filters'
+              : filter === 'resolved'
+                ? 'No resolved reports yet'
+                : filter === 'unresolved'
+                  ? 'No unresolved reports right now'
+                  : 'No reports in the feed yet'}
           </p>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Submitted reports from Greater Kolkata will appear here with location, time, and status.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {activeFilterCount > 0
+              ? 'Try clearing or adjusting your search, department, or priority filters.'
+              : 'Submitted reports from Greater Kolkata will appear here with location, time, and status.'}
           </p>
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="mt-2 inline-flex rounded-xl bg-emerald-500 px-4 py-1.5 text-xs font-bold text-zinc-950"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
-          {items.map((item) => {
+          {filteredItems.map((item) => {
             const jCode = item.jurisdictionCode ?? item.location.jurisdictionCode ?? 'KMC';
             const jInfo = CIVIC_JURISDICTIONS[jCode];
             const isResolved = item.resolutionStatus === 'resolved';
