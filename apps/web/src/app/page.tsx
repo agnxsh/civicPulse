@@ -52,7 +52,7 @@ export default function HomePage() {
             <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-[#0e1210] shadow-sm dark:border-zinc-800">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/icon-192.png?v=2"
+                src="/icon-192.png?v=3"
                 alt="Civicly"
                 className="h-full w-full object-cover"
               />
