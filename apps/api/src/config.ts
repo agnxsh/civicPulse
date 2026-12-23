@@ -79,7 +79,7 @@ export function loadConfig(): AppConfig {
     port: Number(process.env.PORT ?? 4000),
     host: process.env.HOST ?? '0.0.0.0',
     nodeEnv: process.env.NODE_ENV ?? 'development',
-    jwtSecret: process.env.JWT_SECRET ?? 'dev-insecure-civicpulse-secret-change-me',
+    jwtSecret: process.env.JWT_SECRET ?? 'dev-insecure-civicly-secret-change-me',
     corsOrigins: splitCsv(process.env.CORS_ORIGINS ?? 'http://localhost:3000,http://localhost:8081'),
     dataDir: process.env.DATA_DIR ?? './data',
     aiProvider,
@@ -102,7 +102,7 @@ export function loadConfig(): AppConfig {
       secure: process.env.SMTP_SECURE === 'true',
       user: process.env.SMTP_USER || undefined,
       pass: process.env.SMTP_PASS || undefined,
-      from: process.env.SMTP_FROM ?? 'CivicPulse Kolkata <reports@civicpulse.local>',
+      from: process.env.SMTP_FROM ?? 'Civicly Kolkata <reports@civicly.local>',
       overrideTo: process.env.SMTP_FALLBACK_OVERRIDE_TO || undefined,
     },
     otpDeliveryMode,
@@ -156,6 +156,6 @@ export function loadConfig(): AppConfig {
       splitCsv(process.env.APPLE_CLIENT_IDS).find((id) => id.includes('web')) ||
       splitCsv(process.env.APPLE_CLIENT_IDS)[0] ||
       undefined,
-    appleIosBundleId: process.env.APPLE_IOS_BUNDLE_ID?.trim() || 'com.civicpulse.kolkata',
+    appleIosBundleId: process.env.APPLE_IOS_BUNDLE_ID?.trim() || 'com.civicly.kolkata',
   };
 }

@@ -36,8 +36,8 @@ async function proxyRequest(
     const respHeaders = new Headers();
     const upstreamType = upstream.headers.get('content-type');
     if (upstreamType) respHeaders.set('content-type', upstreamType);
-    const guestToken = upstream.headers.get('x-civicpulse-guest-token');
-    if (guestToken) respHeaders.set('x-civicpulse-guest-token', guestToken);
+    const guestToken = upstream.headers.get('x-civicly-guest-token');
+    if (guestToken) respHeaders.set('x-civicly-guest-token', guestToken);
 
     const payload = await upstream.arrayBuffer();
     return new NextResponse(payload, {
@@ -47,7 +47,7 @@ async function proxyRequest(
   } catch (err) {
     return NextResponse.json(
       {
-        error: 'Upstream CivicPulse API unreachable',
+        error: 'Upstream Civicly API unreachable',
         details: err instanceof Error ? err.message : String(err),
       },
       { status: 502 },

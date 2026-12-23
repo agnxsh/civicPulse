@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm --filter @civicpulse/shared build && pnpm --filter @civicpulse/web build"
+  "buildCommand": "cd ../.. && pnpm --filter @civicly/shared build && pnpm --filter @civicly/web build"
 }

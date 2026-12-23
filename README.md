@@ -1,4 +1,4 @@
-# CivicPulse Kolkata
+# Civicly Kolkata
 
 **Snap a photo on Android, iOS, or Web → Auto-generate a formal civic grievance report → Submit to Kolkata civic authorities (KMC Portal schema, with automatic worst-case SMTP email fallback + KMC WhatsApp Helpdesk link).**
 

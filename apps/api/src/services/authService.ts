@@ -11,7 +11,7 @@ import {
   type OtpRequest,
   type OtpVerify,
   type UserProfile,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AppConfig } from '../config.js';
 import type { JsonStore } from '../store/jsonStore.js';
 
@@ -268,7 +268,7 @@ export class AuthService {
         const body = new URLSearchParams({
           To: e164Phone,
           From: this.config.twilio.fromNumber!,
-          Body: `CivicPulse OTP: ${code} (valid for 5 minutes).`,
+          Body: `Civicly OTP: ${code} (valid for 5 minutes).`,
         });
         const resp = await fetch(
           `https://api.twilio.com/2010-04-01/Accounts/${this.config.twilio.accountSid}/Messages.json`,
@@ -300,7 +300,7 @@ export class AuthService {
             type: 'transactional',
             sender: this.config.brevoSms.sender.slice(0, 11),
             recipient: digitsNoPlus,
-            content: `Your CivicPulse verification code is ${code}. Valid for 5 minutes.`,
+            content: `Your Civicly verification code is ${code}. Valid for 5 minutes.`,
           }),
           signal: controller.signal,
         });
@@ -353,7 +353,7 @@ export class AuthService {
         expiresAt,
         attempts: 0,
       });
-      console.log(`[CivicPulse OTP] phone -> ${destination} : ${code}`);
+      console.log(`[Civicly OTP] phone -> ${destination} : ${code}`);
       return {
         sent: true,
         expiresInSeconds: OTP_TTL_SECONDS,
@@ -374,7 +374,7 @@ export class AuthService {
       const match = this.config.smtp.from.match(/^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/);
       const sender = match
         ? { name: match[1].trim(), email: match[2].trim() }
-        : { name: 'CivicPulse', email: this.config.smtp.from.trim() };
+        : { name: 'Civicly', email: this.config.smtp.from.trim() };
       const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
@@ -384,8 +384,8 @@ export class AuthService {
         body: JSON.stringify({
           sender,
           to: [{ email: destination }],
-          subject: 'Your CivicPulse Login OTP',
-          textContent: `Your 6-digit CivicPulse verification code is ${code}. It expires in 5 minutes.`,
+          subject: 'Your Civicly Login OTP',
+          textContent: `Your 6-digit Civicly verification code is ${code}. It expires in 5 minutes.`,
         }),
       });
       if (!resp.ok) {
@@ -407,8 +407,8 @@ export class AuthService {
         await transporter.sendMail({
           from: this.config.smtp.from,
           to: destination,
-          subject: 'Your CivicPulse Login OTP',
-          text: `Your 6-digit CivicPulse verification code is ${code}. It expires in 5 minutes.`,
+          subject: 'Your Civicly Login OTP',
+          text: `Your 6-digit Civicly verification code is ${code}. It expires in 5 minutes.`,
         });
       } catch (err) {
         if (this.config.nodeEnv === 'production') {
@@ -416,10 +416,10 @@ export class AuthService {
             'Cloud host blocked SMTP port 587 for Email OTP. Add BREVO_API_KEY in Railway for instant HTTPS email OTP.',
           );
         }
-        console.warn('[CivicPulse OTP] SMTP failed in non-prod; using devOtp:', err);
+        console.warn('[Civicly OTP] SMTP failed in non-prod; using devOtp:', err);
       }
     } else {
-      console.log(`[CivicPulse OTP] email -> ${destination} : ${code}`);
+      console.log(`[Civicly OTP] email -> ${destination} : ${code}`);
     }
 
     return {

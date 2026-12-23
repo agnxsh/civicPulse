@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CivicPulse Kolkata',
+  title: 'Civicly Kolkata',
   description:
     'Snap a photo of civic issues across Greater Kolkata, submit a report to local civic bodies, and share on WhatsApp or Instagram.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
-    title: 'CivicPulse',
+    title: 'Civicly',
     statusBarStyle: 'black-translucent',
   },
   icons: {
@@ -31,7 +31,7 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (function() {
   try {
-    var mode = localStorage.getItem('civicpulse_theme') || 'system';
+    var mode = localStorage.getItem('civicly_theme') || 'system';
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', isDark);
@@ -51,7 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-[100dvh] bg-zinc-50 font-sans text-zinc-900 antialiased selection:bg-amber-400 selection:text-zinc-950 dark:bg-[#0a0a0c] dark:text-zinc-100">
+      <body className="min-h-[100dvh] bg-zinc-50 font-sans text-zinc-900 antialiased selection:bg-emerald-400 selection:text-zinc-950 dark:bg-[#0e1210] dark:text-zinc-100">
         {children}
       </body>
     </html>

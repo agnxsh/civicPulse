@@ -1,7 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { GrievanceRecord, ResolutionStatus, UserProfile } from '@civicpulse/shared';
+import {
+  haversineMeters,
+  type GrievanceEndorsement,
+  type GrievanceRecord,
+  type KmcDepartmentCode,
+  type NearbyDuplicateMatch,
+  type ResolutionProof,
+  type ResolutionStatus,
+  type UserProfile,
+} from '@civicly/shared';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HISTORICAL_SEED_PATH = path.resolve(MODULE_DIR, '../data/historical-grievances.json');
@@ -37,7 +46,7 @@ export class JsonStore {
   private loaded = false;
 
   constructor(dataDir: string, options?: { seedHistorical?: boolean }) {
-    this.filePath = path.resolve(dataDir, 'civicpulse-db.json');
+    this.filePath = path.resolve(dataDir, 'civicly-db.json');
     this.seedHistorical = options?.seedHistorical ?? false;
   }
 
@@ -152,14 +161,125 @@ export class JsonStore {
 
   async updateGrievanceResolution(
     id: string,
-    resolutionStatus: ResolutionStatus,
+    opts: {
+      resolutionStatus: ResolutionStatus;
+      resolutionProof?: ResolutionProof;
+      confirmUserId?: string;
+    },
   ): Promise<GrievanceRecord | null> {
     await this.ensureLoaded();
     const record = this.state.grievances.find((g) => g.id === id);
     if (!record) return null;
     const now = new Date().toISOString();
-    record.resolutionStatus = resolutionStatus;
-    record.resolvedAt = resolutionStatus === 'resolved' ? now : undefined;
+
+    if (opts.resolutionProof) {
+      record.resolutionProof = opts.resolutionProof;
+    }
+
+    if (opts.confirmUserId) {
+      const confirmed = new Set(record.confirmedByUserIds ?? []);
+      confirmed.add(opts.confirmUserId);
+      record.confirmedByUserIds = Array.from(confirmed);
+      record.communityConfirmations = confirmed.size;
+      if (confirmed.size >= 2) {
+        record.resolutionStatus = 'resolved';
+        record.resolvedAt = now;
+      } else {
+        record.resolutionStatus = opts.resolutionStatus;
+      }
+    } else {
+      record.resolutionStatus = opts.resolutionStatus;
+      record.resolvedAt = opts.resolutionStatus === 'resolved' ? now : undefined;
+      if (opts.resolutionStatus === 'unresolved') {
+        record.confirmedByUserIds = [];
+        record.communityConfirmations = 0;
+      }
+    }
+
+    record.updatedAt = now;
+    await this.persist();
+    return record;
+  }
+
+  async findNearbyGrievances(params: {
+    latitude: number;
+    longitude: number;
+    radiusMeters?: number;
+    departmentCode?: KmcDepartmentCode;
+  }): Promise<NearbyDuplicateMatch[]> {
+    await this.ensureLoaded();
+    const radius = Math.max(10, Math.min(2000, params.radiusMeters ?? 100));
+    const matches: NearbyDuplicateMatch[] = [];
+
+    for (const rec of this.state.grievances) {
+      if (rec.feedVisible === false || rec.moderationStatus === 'rejected') continue;
+      if (rec.resolutionStatus === 'resolved') continue;
+      if (params.departmentCode && rec.departmentCode !== params.departmentCode) continue;
+
+      const distanceMeters = haversineMeters(
+        params.latitude,
+        params.longitude,
+        rec.location.latitude,
+        rec.location.longitude,
+      );
+      if (distanceMeters <= radius) {
+        matches.push({
+          id: rec.id,
+          trackingNumber: rec.trackingNumber,
+          title: rec.title,
+          departmentCode: rec.departmentCode,
+          severity: rec.severity,
+          resolutionStatus: rec.resolutionStatus ?? 'unresolved',
+          distanceMeters,
+          endorsementCount: rec.endorsementCount ?? 1,
+          createdAt: rec.createdAt,
+          photoUrl: rec.photoUrl,
+          imagePreviewDataUrl: rec.imagePreviewDataUrl,
+          landmark: rec.location.landmark || rec.location.locality,
+        });
+      }
+    }
+
+    return matches.sort((a, b) => a.distanceMeters - b.distanceMeters).slice(0, 10);
+  }
+
+  async endorseGrievance(
+    id: string,
+    endorsement: GrievanceEndorsement,
+  ): Promise<{ record: GrievanceRecord | null; alreadyEndorsed: boolean }> {
+    await this.ensureLoaded();
+    const record = this.state.grievances.find((g) => g.id === id);
+    if (!record) return { record: null, alreadyEndorsed: false };
+
+    const endorsedSet = new Set(record.endorsedByUserIds ?? [record.userId]);
+    if (endorsedSet.has(endorsement.userId)) {
+      return { record, alreadyEndorsed: true };
+    }
+
+    endorsedSet.add(endorsement.userId);
+    record.endorsedByUserIds = Array.from(endorsedSet);
+    record.endorsements = [...(record.endorsements ?? []), endorsement];
+    record.endorsementCount = endorsedSet.size;
+
+    // Urgency multiplier: bump severity when many citizens endorse the same issue
+    if (record.endorsementCount >= 10 && record.severity !== 'critical') {
+      record.severity = 'critical';
+    } else if (record.endorsementCount >= 5 && (record.severity === 'low' || record.severity === 'medium')) {
+      record.severity = 'high';
+    }
+
+    record.updatedAt = new Date().toISOString();
+    await this.persist();
+    return { record, alreadyEndorsed: false };
+  }
+
+  async recordEscalation(id: string): Promise<GrievanceRecord | null> {
+    await this.ensureLoaded();
+    const record = this.state.grievances.find((g) => g.id === id);
+    if (!record) return null;
+    const now = new Date().toISOString();
+    record.escalationCount = (record.escalationCount ?? 0) + 1;
+    record.lastEscalatedAt = now;
     record.updatedAt = now;
     await this.persist();
     return record;

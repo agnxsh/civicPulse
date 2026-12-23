@@ -17,7 +17,7 @@ importers:
 
   apps/api:
     dependencies:
-      '@civicpulse/shared':
+      '@civicly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@fastify/cors':
@@ -64,7 +64,7 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@civicpulse/shared':
+      '@civicly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       expo:
@@ -82,6 +82,9 @@ importers:
       expo-crypto:
         specifier: ~14.0.2
         version: 14.0.2(expo@52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1))
+      expo-file-system:
+        specifier: ^58.0.18
+        version: 58.0.18(expo@52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))
       expo-image-picker:
         specifier: ~16.0.3
         version: 16.0.6(expo@52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1))
@@ -119,12 +122,15 @@ importers:
 
   apps/web:
     dependencies:
-      '@civicpulse/shared':
+      '@civicly/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       exifr:
         specifier: ^7.1.3
         version: 7.1.3
+      leaflet:
+        specifier: ^1.9.4
+        version: 1.9.4
       lucide-react:
         specifier: ^0.469.0
         version: 0.469.0(react@19.3.1)
@@ -138,6 +144,9 @@ importers:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@types/leaflet':
+        specifier: ^1.9.23
+        version: 1.9.23
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.8
@@ -1216,7 +1225,7 @@ packages:
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
-    engines: {node: '>=0.10.0'}
+    engines: {'0': node >=0.10.0}
 
   '@expo/cli@0.22.28':
     resolution: {integrity: sha512-lvt72KNitGuixYD2l3SZmRKVu2G4zJpmg5V7WfUBNpmUU5oODBw/6qmiJ6kSLAlfDozscUk+BBGknBBzxUrwrA==}
@@ -1887,6 +1896,9 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
+  '@types/geojson@7946.0.16':
+    resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
+
   '@types/graceful-fs@4.1.9':
     resolution: {integrity: sha512-olP3sd1qOEe5dXTSaFvQG+02VdRXcdytWLAZsAq1PecU8uqQAhkrnbli7DagjtXKW/Bl7YJbUsa8MPcuc8LHEQ==}
 
@@ -1898,6 +1910,9 @@ packages:
 
   '@types/istanbul-reports@3.0.4':
     resolution: {integrity: sha512-pk2B1NWalF9toCRu6gjBzR69syFjP4Od8WRAX+0mmf9lAjCRicLOWc+ZrxZHx/0XRjotgkF9t6iaMJ+aXcOdZQ==}
+
+  '@types/leaflet@1.9.23':
+    resolution: {integrity: sha512-rpvCoR7fQ2I4tFGIDjuyRAXl25e9YiJ9eE7AdJY5aJF8tkgg4ph3fRb9zafM6ZB1YO5LYziZQwh/vW3IOat/+Q==}
 
   '@types/node-forge@1.3.14':
     resolution: {integrity: sha512-mhVF2BnD4BO+jtOp7z1CdzaK4mbuK0LLQYAvdOLqHTavxFNq4zA1EmYkpnFjP8HOUzedfQkRnp0E2ulSAYSzAw==}
@@ -2716,6 +2731,12 @@ packages:
       expo: '*'
       react-native: '*'
 
+  expo-file-system@58.0.18:
+    resolution: {integrity: sha512-x8gMl8RBXXyJQQ1LYQj3QzIJEwwyKuu3FSzbUTeQRyk5qBjAZ8BfiDT2qJob45mPx5iBCPzCiQkmw4xeI3SR4Q==}
+    peerDependencies:
+      expo: '*'
+      react-native: '*'
+
   expo-font@13.0.4:
     resolution: {integrity: sha512-eAP5hyBgC8gafFtprsz0HMaB795qZfgJWqTmU0NfbSin1wUuVySFMEPMOrTkTgmazU73v4Cb4x7p86jY1XXYUw==}
     peerDependencies:
@@ -3286,6 +3307,9 @@ packages:
   kleur@3.0.3:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
     engines: {node: '>=6'}
+
+  leaflet@1.9.4:
+    resolution: {integrity: sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==}
 
   leven@3.1.0:
     resolution: {integrity: sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A==}
@@ -6837,6 +6861,8 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
+  '@types/geojson@7946.0.16': {}
+
   '@types/graceful-fs@4.1.9':
     dependencies:
       '@types/node': 22.20.8
@@ -6850,6 +6876,10 @@ snapshots:
   '@types/istanbul-reports@3.0.4':
     dependencies:
       '@types/istanbul-lib-report': 3.0.3
+
+  '@types/leaflet@1.9.23':
+    dependencies:
+      '@types/geojson': 7946.0.16
 
   '@types/node-forge@1.3.14':
     dependencies:
@@ -7745,6 +7775,11 @@ snapshots:
       react-native: 0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1)
       web-streams-polyfill: 3.3.3
 
+  expo-file-system@58.0.18(expo@52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1)):
+    dependencies:
+      expo: 52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1)
+      react-native: 0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1)
+
   expo-font@13.0.4(expo@52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1))(react@18.3.1):
     dependencies:
       expo: 52.0.49(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(react-native@0.76.5(@babel/core@7.29.21)(@babel/preset-env@7.29.20(@babel/core@7.29.21))(@types/react@18.3.33)(react@18.3.1))(react@18.3.1)
@@ -8395,6 +8430,8 @@ snapshots:
   kind-of@6.0.3: {}
 
   kleur@3.0.3: {}
+
+  leaflet@1.9.4: {}
 
   leven@3.1.0: {}
 

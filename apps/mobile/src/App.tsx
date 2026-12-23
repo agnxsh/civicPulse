@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import type { AuthSession, GrievanceRecord } from '@civicpulse/shared';
+import type { AuthSession, GrievanceRecord } from '@civicly/shared';
 import { loadStoredSession, mobileApiClient } from './lib/api';
 import { AuthScreen } from './screens/AuthScreen';
 import { CaptureReportScreen } from './screens/CaptureReportScreen';
@@ -47,7 +47,7 @@ export default function App() {
         <View style={styles.header}>
           <View>
             <View style={styles.titleRow}>
-              <Text style={styles.headerTitle}>CIVICPULSE // KOL</Text>
+              <Text style={styles.headerTitle}>CIVICLY // KOL</Text>
               <Text style={styles.liveTag}>LIVE</Text>
             </View>
             <Text style={styles.headerSub}>
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: '#09090d',
     borderBottomWidth: 2,
-    borderBottomColor: '#f59e0b',
+    borderBottomColor: '#10b981',
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerTitle: {
@@ -141,9 +141,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  headerSub: { fontSize: 10, color: '#fbbf24', fontFamily: MONO, marginTop: 2 },
+  headerSub: { fontSize: 10, color: '#34d399', fontFamily: MONO, marginTop: 2 },
   identityBtn: {
-    backgroundColor: '#f59e0b',
+    backgroundColor: '#10b981',
     borderWidth: 1,
     borderColor: '#ffffff',
     paddingHorizontal: 12,
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#09090d',
     borderTopWidth: 1,
-    borderTopColor: '#f59e0b',
+    borderTopColor: '#10b981',
     padding: 6,
     gap: 6,
   },
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
     borderColor: '#27272a',
     backgroundColor: '#050507',
   },
-  tabItemAmber: { backgroundColor: '#f59e0b', borderColor: '#fbbf24' },
+  tabItemAmber: { backgroundColor: '#10b981', borderColor: '#34d399' },
   tabItemRed: { backgroundColor: '#dc2626', borderColor: '#ef4444' },
   tabText: { fontSize: 11, fontWeight: '700', color: '#d4d4d8', fontFamily: MONO },
   tabTextBlack: { color: '#000000', fontWeight: '800' },
@@ -186,5 +186,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   footerText: { fontSize: 10, color: '#ffffff', fontFamily: MONO },
-  footerBrand: { color: '#fbbf24', fontWeight: '800' },
+  footerBrand: { color: '#34d399', fontWeight: '800' },
 });

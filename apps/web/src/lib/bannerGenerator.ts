@@ -5,7 +5,7 @@ import {
   type CivicJurisdictionCode,
   type KmcDepartmentCode,
   type Severity,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 
 export type BannerFormat = 'feed' | 'story';
 
@@ -120,7 +120,7 @@ function wrapLines(
   return lines;
 }
 
-export async function generateCivicPulseBanner(
+export async function generateCiviclyBanner(
   input: BannerShareInput,
   imageSource: string,
   format: BannerFormat = 'feed',
@@ -155,7 +155,7 @@ export async function generateCivicPulseBanner(
 
   if (format === 'story') {
     // Full-bleed 9:16 vertical mobile Instagram Story (1080 x 1920)
-    ctx.fillStyle = '#0a0a0c';
+    ctx.fillStyle = '#0e1210';
     ctx.fillRect(0, 0, width, height);
 
     try {
@@ -197,12 +197,12 @@ export async function generateCivicPulseBanner(
 
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 32px ${SANS}`;
-    ctx.fillText('CivicPulse', marginX + 28, safeTop + 57);
+    ctx.fillText('Civicly', marginX + 28, safeTop + 57);
 
     // Amber area pill on right
     ctx.font = `700 22px ${SANS}`;
     const pillW = Math.min(440, ctx.measureText(areaPill).width + 44);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = '#10b981';
     fillRoundedRect(ctx, marginX + innerW - pillW - 20, safeTop + 22, pillW, 48, 24);
     ctx.fillStyle = '#09090b';
     ctx.textAlign = 'center';
@@ -223,7 +223,7 @@ export async function generateCivicPulseBanner(
     const chipW = Math.min(innerW - 64, ctx.measureText(deptName).width + 36);
     ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
     fillRoundedRect(ctx, marginX + 32, cardY + 28, chipW, 40, 20);
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = '#34d399';
     ctx.fillText(deptName, marginX + 50, cardY + 55);
 
     // Headline
@@ -259,7 +259,7 @@ export async function generateCivicPulseBanner(
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode PNG'))), 'image/png');
     });
     const slug = input.trackingNumber || `ward${input.wardNumber}`;
-    const file = new File([blob], `civicpulse-${slug}-story.png`, { type: 'image/png' });
+    const file = new File([blob], `civicly-${slug}-story.png`, { type: 'image/png' });
     return { dataUrl, blob, file, width, height, approxLocation };
   }
 
@@ -273,11 +273,11 @@ export async function generateCivicPulseBanner(
   // Clean header
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 36px ${SANS}`;
-  ctx.fillText('CivicPulse', pad, pad + 42);
+  ctx.fillText('Civicly', pad, pad + 42);
 
   ctx.font = `700 22px ${SANS}`;
   const pillW = Math.min(440, ctx.measureText(areaPill).width + 44);
-  ctx.fillStyle = '#f59e0b';
+  ctx.fillStyle = '#10b981';
   fillRoundedRect(ctx, width - pad - pillW, pad + 6, pillW, 48, 24);
   ctx.fillStyle = '#09090b';
   ctx.textAlign = 'center';
@@ -318,7 +318,7 @@ export async function generateCivicPulseBanner(
   const chipW = Math.min(innerW - 64, ctx.measureText(deptName).width + 36);
   ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
   fillRoundedRect(ctx, pad + 32, infoY + 28, chipW, 40, 20);
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = '#34d399';
   ctx.fillText(deptName, pad + 50, infoY + 55);
 
   ctx.fillStyle = '#ffffff';
@@ -351,7 +351,7 @@ export async function generateCivicPulseBanner(
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode PNG'))), 'image/png');
   });
   const slug = input.trackingNumber || `ward${input.wardNumber}`;
-  const file = new File([blob], `civicpulse-${slug}-feed.png`, { type: 'image/png' });
+  const file = new File([blob], `civicly-${slug}-feed.png`, { type: 'image/png' });
 
   return { dataUrl, blob, file, width, height, approxLocation };
 }

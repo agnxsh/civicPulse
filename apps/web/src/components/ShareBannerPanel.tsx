@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, Instagram, MessageCircle } from 'lucide-react';
 import {
-  generateCivicPulseBanner,
+  generateCiviclyBanner,
   type BannerFormat,
   type BannerShareInput,
   type GeneratedBanner,
@@ -46,7 +46,7 @@ export function ShareBannerPanel({
     let cancelled = false;
     setRendering(true);
     const timer = setTimeout(() => {
-      generateCivicPulseBanner(data, imageSource, format)
+      generateCiviclyBanner(data, imageSource, format)
         .then((res) => {
           if (!cancelled) {
             setBanner(res);
@@ -82,7 +82,7 @@ export function ShareBannerPanel({
     let activeBanner = banner;
     try {
       if (!activeBanner || format !== desiredFormat) {
-        activeBanner = await generateCivicPulseBanner(data, imageSource, desiredFormat);
+        activeBanner = await generateCiviclyBanner(data, imageSource, desiredFormat);
         if (format !== desiredFormat) setFormat(desiredFormat);
         setBanner(activeBanner);
       }
@@ -126,7 +126,7 @@ export function ShareBannerPanel({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
         >
           {expanded ? 'Hide' : 'Preview'}
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -138,7 +138,7 @@ export function ShareBannerPanel({
           type="button"
           onClick={() => void shareBannerTo('whatsapp')}
           disabled={rendering}
-          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-emerald-400 disabled:opacity-50"
         >
           <MessageCircle className="h-4 w-4 shrink-0" />
           WhatsApp
@@ -148,15 +148,15 @@ export function ShareBannerPanel({
           type="button"
           onClick={() => void shareBannerTo('instagram')}
           disabled={rendering}
-          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-900 shadow-sm transition hover:border-amber-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-bold text-zinc-900 shadow-sm transition hover:border-emerald-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
         >
-          <Instagram className="h-4 w-4 shrink-0 text-amber-500" />
+          <Instagram className="h-4 w-4 shrink-0 text-emerald-500" />
           Instagram Story
         </button>
       </div>
 
       {statusMsg && (
-        <div className="rounded-xl bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+        <div className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
           {statusMsg}
         </div>
       )}
@@ -169,7 +169,7 @@ export function ShareBannerPanel({
               onClick={() => setFormat('feed')}
               className={`min-h-[34px] rounded-lg px-2.5 py-1 transition ${
                 format === 'feed'
-                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-emerald-500 dark:text-zinc-950'
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
@@ -180,7 +180,7 @@ export function ShareBannerPanel({
               onClick={() => setFormat('story')}
               className={`min-h-[34px] rounded-lg px-2.5 py-1 transition ${
                 format === 'story'
-                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-emerald-500 dark:text-zinc-950'
                   : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
@@ -195,7 +195,7 @@ export function ShareBannerPanel({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={banner.dataUrl}
-                alt="CivicPulse share preview"
+                alt="Civicly share preview"
                 className={`w-auto rounded-xl object-contain shadow-sm ${
                   format === 'story' ? 'aspect-[9/16] max-h-[440px]' : 'aspect-[4/5] max-h-[380px]'
                 }`}
@@ -207,7 +207,7 @@ export function ShareBannerPanel({
             type="button"
             onClick={() => banner && triggerDownload(banner)}
             disabled={!banner}
-            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-emerald-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
             <Download className="h-3.5 w-3.5" />
             Save image

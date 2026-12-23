@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { CivicPulseClient, type AuthSession } from '@civicpulse/shared';
+import { CiviclyClient, type AuthSession } from '@civicly/shared';
 
-const SESSION_KEY = 'civicpulse_mobile_session_v1';
+const SESSION_KEY = 'civicly_mobile_session_v1';
 
 const DEFAULT_API_URL =
   Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
@@ -32,7 +32,7 @@ export async function persistSession(session: AuthSession | null): Promise<void>
   await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
 }
 
-export const mobileApiClient = new CivicPulseClient({
+export const mobileApiClient = new CiviclyClient({
   baseUrl: API_BASE_URL,
   getToken: async () => (await loadStoredSession())?.token ?? null,
 });

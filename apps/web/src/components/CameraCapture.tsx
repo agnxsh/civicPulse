@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CIVIC_JURISDICTIONS, type GeoLocation } from '@civicpulse/shared';
+import { CIVIC_JURISDICTIONS, type GeoLocation } from '@civicly/shared';
 import exifr from 'exifr';
 import { Camera, Image as ImageIcon, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import { apiClient } from '@/lib/api';
@@ -313,7 +313,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
 
         {!cameraActive && (
           <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <Camera className="h-7 w-7" />
             </div>
             <h2 className="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-white">
@@ -326,13 +326,13 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
               <button
                 type="button"
                 onClick={() => void startCamera(facingMode)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.98]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-emerald-400 active:scale-[0.98]"
               >
                 <Camera className="h-4 w-4" />
                 Open camera
               </button>
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
-                <ImageIcon className="h-4 w-4 text-amber-500" />
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 shadow-sm transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                <ImageIcon className="h-4 w-4 text-emerald-500" />
                 {uploadBusy ? 'Reading photo...' : 'Choose from gallery'}
                 <input
                   type="file"
@@ -344,7 +344,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
               </label>
             </div>
             {cameraError && (
-              <p className="mt-4 max-w-sm rounded-xl bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+              <p className="mt-4 max-w-sm rounded-xl bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                 {cameraError}
               </p>
             )}
@@ -370,7 +370,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
             <button
               type="button"
               onClick={() => void handleCaptureFrame()}
-              className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-white bg-amber-500 shadow-lg transition hover:bg-amber-400 active:scale-95"
+              className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-white bg-emerald-500 shadow-lg transition hover:bg-emerald-400 active:scale-95"
               aria-label="Take photo"
             >
               <span className="sr-only">Take photo</span>
@@ -392,7 +392,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
       {/* Location bar */}
       <div className="flex flex-col gap-3 border-t border-zinc-200/80 p-4 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{locStatus}</span>
           </div>
@@ -412,7 +412,7 @@ export function CameraCapture({ onCaptured }: CameraCaptureProps) {
           type="button"
           onClick={() => void detectCurrentLocation()}
           disabled={locBusy}
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 hover:text-amber-600 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-amber-400"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-emerald-400"
         >
           <LocateFixed className="h-3.5 w-3.5" />
           {locBusy ? 'Locating...' : 'Update location'}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CIVIC_JURISDICTIONS,
   KMC_DEPARTMENTS,
@@ -13,8 +13,9 @@ import {
   type GeoLocation,
   type GrievanceRecord,
   type KmcDepartmentCode,
+  type NearbyDuplicateMatch,
   type Severity,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import {
   AlertCircle,
   CheckCircle2,
@@ -23,12 +24,24 @@ import {
   Loader2,
   LocateFixed,
   Mail,
+  Mic,
   Search,
   Send,
   Share2,
   Shuffle,
+  Square,
+  ThumbsUp,
+  UploadCloud,
+  WifiOff,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import {
+  enqueueOfflineReport,
+  listOfflineReports,
+  removeOfflineReport,
+  updateOfflineReportStatus,
+  type OfflineQueuedReport,
+} from '@/lib/offlineQueue';
 import { CameraCapture, type CapturedPhotoPayload } from './CameraCapture';
 import { ShareBannerPanel } from './ShareBannerPanel';
 
@@ -150,6 +163,103 @@ export function GrievanceWorkflow({
   const [preferEmailFallback, setPreferEmailFallback] = useState(false);
   const [receipt, setReceipt] = useState<GrievanceRecord | null>(null);
 
+  // Spatial duplicate detection ("Me Too" clustering)
+  const [nearbyDuplicates, setNearbyDuplicates] = useState<NearbyDuplicateMatch[]>([]);
+  const [endorsingId, setEndorsingId] = useState<string | null>(null);
+  const [endorsedNotice, setEndorsedNotice] = useState<string | null>(null);
+
+  // Offline-first capture queue
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedReport[]>([]);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+
+  // Multilingual Voice-to-Grievance (Bengali / Hindi / English)
+  const [voiceLang, setVoiceLang] = useState<'auto' | 'bn' | 'hi' | 'en'>('auto');
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [transcribingVoice, setTranscribingVoice] = useState(false);
+  const [voiceBengaliPreview, setVoiceBengaliPreview] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+
+  const syncOfflineQueue = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const queued = await listOfflineReports();
+    if (queued.length === 0) {
+      setOfflineQueue([]);
+      return;
+    }
+    setSyncingQueue(true);
+    try {
+      for (const item of queued) {
+        await updateOfflineReportStatus(item.id, 'syncing');
+        try {
+          const loc = item.location ?? { latitude: 22.5656, longitude: 88.3516 };
+          let finalTitle = item.title;
+          let finalDesc = item.description;
+          let finalDept = item.departmentCode;
+          let finalSub = item.complaintSubcategory;
+          let finalSev = item.severity;
+
+          if (!finalTitle || !finalDesc || !finalDept) {
+            const ai = await apiClient.analyzePhoto({
+              imageBase64: item.imageBase64,
+              mimeType: item.mimeType,
+              location: loc,
+              userNote: item.userNote,
+            });
+            finalTitle = ai.title || 'Civic grievance reported from offline queue';
+            finalDesc =
+              ai.summary ||
+              'Offline-captured civic hazard synced automatically upon network restoration.';
+            finalDept = ai.departmentCode;
+            finalSub = ai.complaintSubcategory;
+            finalSev = ai.severity;
+          }
+
+          const created = await apiClient.submitGrievance({
+            title: finalTitle,
+            description: finalDesc,
+            departmentCode: finalDept,
+            complaintSubcategory: finalSub || KMC_DEPARTMENTS[finalDept].subcategories[0],
+            severity: finalSev || 'medium',
+            location: loc,
+            imageBase64: item.imageBase64,
+            mimeType: item.mimeType,
+            preferEmailFallback: false,
+          });
+          await removeOfflineReport(item.id);
+          onSubmitted(created);
+        } catch (err) {
+          await updateOfflineReportStatus(
+            item.id,
+            'failed',
+            err instanceof Error ? err.message : 'Sync failed',
+          );
+        }
+      }
+    } finally {
+      setOfflineQueue(await listOfflineReports());
+      setSyncingQueue(false);
+    }
+  }, [onSubmitted]);
+
+  useEffect(() => {
+    void listOfflineReports().then(setOfflineQueue);
+    const handleOnline = () => {
+      setIsOnline(true);
+      void syncOfflineQueue();
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [syncOfflineQueue]);
+
   const applyResolvedLocation = (loc: GeoLocation) => {
     setResolvedLocation(loc);
     if (loc.jurisdictionCode) setJurisdictionCode(loc.jurisdictionCode);
@@ -213,11 +323,136 @@ export function GrievanceWorkflow({
         setTitle(result.title);
         setDescription(result.summary);
       }
+
+      if (result.nearbyDuplicates && result.nearbyDuplicates.length > 0) {
+        setNearbyDuplicates(result.nearbyDuplicates);
+      } else if (photo.location) {
+        const nearby = await apiClient
+          .findNearbyGrievances({
+            lat: photo.location.latitude,
+            lng: photo.location.longitude,
+            departmentCode: result.departmentCode,
+            radiusMeters: 100,
+          })
+          .catch(() => ({ matches: [] }));
+        setNearbyDuplicates(nearby.matches);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not analyze photo');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await enqueueOfflineReport({
+          imageBase64: photo.imageBase64,
+          mimeType: photo.mimeType,
+          location: photo.location,
+          userNote: note?.trim() || undefined,
+        });
+        setOfflineQueue(await listOfflineReports());
+        setError('You are offline — photo & GPS saved to Offline Queue and will auto-sync.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Could not analyze photo');
+      }
     } finally {
       setAnalyzing(false);
     }
+  };
+
+  const handleEndorseNearby = async (matchId: string) => {
+    setEndorsingId(matchId);
+    setError(null);
+    try {
+      const res = await apiClient.endorseGrievance(matchId, {
+        note: userNote.trim() || undefined,
+        imageBase64: captured?.imageBase64,
+        mimeType: captured?.mimeType ?? 'image/jpeg',
+        reporterOverrideName: !session ? guestNameOverride : undefined,
+      });
+      setEndorsedNotice(
+        res.alreadyEndorsed
+          ? `You already endorsed ${res.item.trackingNumber} (${res.item.endorsementCount} citizens affected).`
+          : `Endorsed ${res.item.trackingNumber}! Now ${res.item.endorsementCount} citizen(s) affected — priority boosted.`,
+      );
+      setNearbyDuplicates((prev) =>
+        prev.map((m) =>
+          m.id === matchId ? { ...m, endorsementCount: res.item.endorsementCount } : m,
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not endorse report');
+    } finally {
+      setEndorsingId(null);
+    }
+  };
+
+  const handleToggleVoiceRecording = async () => {
+    if (recordingVoice && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecordingVoice(false);
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setError('Microphone recording is not supported in this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        setTranscribingVoice(true);
+        setError(null);
+        try {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Failed to read audio'));
+            reader.readAsDataURL(blob);
+          });
+          const res = await apiClient.transcribeVoice({
+            audioBase64: base64,
+            mimeType: recorder.mimeType || 'audio/webm',
+            languageHint: voiceLang,
+          });
+          setDescription((prev) =>
+            prev.trim() ? `${prev.trim()}\n\n${res.formalEnglishText}` : res.formalEnglishText,
+          );
+          if (res.formalBengaliText) {
+            setVoiceBengaliPreview(res.formalBengaliText);
+          }
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Could not transcribe voice note');
+        } finally {
+          setTranscribingVoice(false);
+        }
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingVoice(true);
+    } catch {
+      setError('Microphone permission denied.');
+    }
+  };
+
+  const handleSaveOffline = async () => {
+    if (!captured) return;
+    await enqueueOfflineReport({
+      imageBase64: captured.imageBase64,
+      mimeType: captured.mimeType,
+      location: resolvedLocation ?? captured.location,
+      userNote: userNote.trim() || undefined,
+      title: title.trim() || undefined,
+      description: description.trim() || undefined,
+      departmentCode,
+      complaintSubcategory: subcategory,
+      severity,
+    });
+    setOfflineQueue(await listOfflineReports());
+    resetFlow();
   };
 
   const handlePhotoCaptured = (photo: CapturedPhotoPayload) => {
@@ -363,6 +598,9 @@ export function GrievanceWorkflow({
     setError(null);
     setShareFeedback(null);
     setLocSearchResults([]);
+    setNearbyDuplicates([]);
+    setEndorsedNotice(null);
+    setVoiceBengaliPreview(null);
   };
 
   const borough = findBoroughByWard(wardNumber);
@@ -384,14 +622,14 @@ export function GrievanceWorkflow({
       <div className="cp-card space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
               <h2 className="text-base font-extrabold tracking-tight text-zinc-900 dark:text-white">
                 {anyDeliverySucceeded ? 'Report submitted' : 'Report saved'}
               </h2>
-              <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                 {receipt.trackingNumber}
               </p>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -399,7 +637,7 @@ export function GrievanceWorkflow({
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold capitalize text-amber-700 dark:text-amber-300">
+          <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold capitalize text-emerald-700 dark:text-emerald-300">
             {receipt.status.replace(/_/g, ' ')}
           </span>
         </div>
@@ -420,7 +658,7 @@ export function GrievanceWorkflow({
                   href={receipt.photoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-0.5 block truncate text-[11px] font-medium text-amber-600 underline dark:text-amber-400"
+                  className="mt-0.5 block truncate text-[11px] font-medium text-emerald-600 underline dark:text-emerald-400"
                 >
                   Open photo link
                 </a>
@@ -491,7 +729,7 @@ export function GrievanceWorkflow({
                   className={
                     attempt.success
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
                   }
                 >
                   {attempt.success ? 'Delivered' : 'Use backup below'}
@@ -503,7 +741,7 @@ export function GrievanceWorkflow({
         </div>
 
         {shareFeedback && (
-          <div className="rounded-xl bg-amber-500/15 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+          <div className="rounded-xl bg-emerald-500/15 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200">
             {shareFeedback}
           </div>
         )}
@@ -535,7 +773,7 @@ export function GrievanceWorkflow({
           <button
             type="button"
             onClick={() => void handleSharePhotoWithWhatsApp(receipt)}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-zinc-950 shadow-sm transition hover:bg-emerald-400 sm:w-auto"
           >
             <Share2 className="h-4 w-4 shrink-0" />
             Send photo + GPS on WhatsApp
@@ -545,9 +783,9 @@ export function GrievanceWorkflow({
             href={officialPortalUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
           >
-            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
             {receiptJurisdiction.shortName} portal
           </a>
 
@@ -555,7 +793,7 @@ export function GrievanceWorkflow({
             href={receipt.whatsappDeepLink}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
           >
             <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             {receiptJurisdiction.whatsappDisplay
@@ -566,7 +804,7 @@ export function GrievanceWorkflow({
           {receipt.mailtoFallbackUrl && (
             <a
               href={receipt.mailtoFallbackUrl}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:w-auto"
             >
               <Mail className="h-3.5 w-3.5 shrink-0" />
               Send via email
@@ -587,6 +825,30 @@ export function GrievanceWorkflow({
 
   return (
     <div className="space-y-4">
+      {(!isOnline || offlineQueue.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-emerald-900 dark:text-emerald-200">
+            <WifiOff className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              {!isOnline
+                ? `Offline mode — ${offlineQueue.length} report(s) queued locally`
+                : `${offlineQueue.length} offline report(s) ready to sync`}
+            </span>
+          </div>
+          {isOnline && offlineQueue.length > 0 && (
+            <button
+              type="button"
+              disabled={syncingQueue}
+              onClick={() => void syncOfflineQueue()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1 font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            >
+              <UploadCloud className="h-3.5 w-3.5" />
+              {syncingQueue ? 'Syncing...' : 'Sync now'}
+            </button>
+          )}
+        </div>
+      )}
+
       {!captured ? (
         <div className="space-y-4">
           <CameraCapture onCaptured={handlePhotoCaptured} />
@@ -625,7 +887,7 @@ export function GrievanceWorkflow({
             <div className="p-4 sm:p-6">
               {analyzing ? (
                 <div className="flex items-center gap-3 py-6 text-sm font-semibold text-zinc-700 dark:text-zinc-200">
-                  <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
+                  <Loader2 className="h-5 w-5 animate-spin text-emerald-500" />
                   <span>Analyzing photo and finding street address...</span>
                 </div>
               ) : (
@@ -638,7 +900,7 @@ export function GrievanceWorkflow({
                       <button
                         type="button"
                         onClick={onRequireAuth}
-                        className="text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                        className="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
                       >
                         Sign in instead
                       </button>
@@ -668,9 +930,9 @@ export function GrievanceWorkflow({
                   {analysis && analysis.problemDetected === false && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-zinc-800 dark:text-zinc-200"
+                      className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-zinc-800 dark:text-zinc-200"
                     >
-                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <div>
                         <p className="font-bold text-zinc-900 dark:text-white">
                           Everything looks fine — no issue detected
@@ -680,6 +942,49 @@ export function GrievanceWorkflow({
                             "There's no problem detected in this photo. Please enter details manually below."}
                         </p>
                       </div>
+                    </div>
+                  )}
+
+                  {nearbyDuplicates.length > 0 && (
+                    <div className="space-y-2.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-emerald-900 dark:text-emerald-200">
+                          {nearbyDuplicates.length} similar unresolved report(s) within 100m
+                        </p>
+                        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                          Avoid duplicates
+                        </span>
+                      </div>
+                      {endorsedNotice && (
+                        <div className="rounded-xl bg-emerald-500/15 px-3 py-2 font-semibold text-emerald-800 dark:text-emerald-200">
+                          {endorsedNotice}
+                        </div>
+                      )}
+                      {nearbyDuplicates.slice(0, 2).map((dup) => (
+                        <div
+                          key={dup.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-white/80 p-3 dark:bg-zinc-900/80"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-bold text-zinc-900 dark:text-white">
+                              {dup.title}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {dup.distanceMeters}m away · {dup.endorsementCount} citizen(s) affected ·{' '}
+                              {dup.trackingNumber}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={endorsingId === dup.id}
+                            onClick={() => void handleEndorseNearby(dup.id)}
+                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                          >
+                            <ThumbsUp className="h-3.5 w-3.5" />
+                            {endorsingId === dup.id ? 'Endorsing...' : 'Me Too / Endorse'}
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
 
@@ -700,7 +1005,7 @@ export function GrievanceWorkflow({
                           key={preset.label}
                           type="button"
                           onClick={() => applyPreset(preset)}
-                          className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 hover:bg-amber-500/10 hover:text-amber-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-amber-500 dark:hover:text-amber-300"
+                          className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 hover:bg-emerald-500/10 hover:text-emerald-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-500 dark:hover:text-emerald-300"
                         >
                           {preset.label}
                         </button>
@@ -715,7 +1020,7 @@ export function GrievanceWorkflow({
                         <span className="text-xs font-bold text-zinc-900 dark:text-white">
                           Location
                         </span>
-                        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                           {jurisdictionCode === 'KMC'
                             ? `Ward ${wardNumber} · KMC`
                             : jurisdiction.shortName}
@@ -733,15 +1038,15 @@ export function GrievanceWorkflow({
                         type="button"
                         onClick={handleRefreshGps}
                         disabled={locLoading}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                       >
-                        <LocateFixed className="h-3.5 w-3.5 text-amber-500" />
+                        <LocateFixed className="h-3.5 w-3.5 text-emerald-500" />
                         {locLoading ? 'Locating...' : 'Use GPS'}
                       </button>
                     </div>
 
                     {captured.locationSource === 'photo_missing_exif' && !resolvedLocation && (
-                      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
                         No GPS metadata was embedded in this gallery photo (live location was not
                         used). Search the street below, or on iPhone tap{' '}
                         <strong>Options &rarr; Location</strong> when selecting a photo.
@@ -802,7 +1107,7 @@ export function GrievanceWorkflow({
                               key={`${res.latitude}-${res.longitude}-${idx}`}
                               type="button"
                               onClick={() => applyResolvedLocation(res)}
-                              className="block w-full rounded-lg px-3 py-2 text-left text-xs transition hover:bg-amber-500/10"
+                              className="block w-full rounded-lg px-3 py-2 text-left text-xs transition hover:bg-emerald-500/10"
                             >
                               <span className="font-bold text-zinc-900 dark:text-white">
                                 {rLabel} — {res.streetAddress || res.landmark}
@@ -886,9 +1191,9 @@ export function GrievanceWorkflow({
                         <button
                           type="button"
                           onClick={() => setGuestNameOverride(generateFictitiousKolkataName())}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         >
-                          <Shuffle className="h-3.5 w-3.5 text-amber-500" />
+                          <Shuffle className="h-3.5 w-3.5 text-emerald-500" />
                           Random
                         </button>
                       </div>
@@ -963,9 +1268,47 @@ export function GrievanceWorkflow({
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                      Description
-                    </label>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                        Description (or record voice note in বাংলা / हिन्दी / English)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={voiceLang}
+                          onChange={(e) => setVoiceLang(e.target.value as 'auto' | 'bn' | 'hi' | 'en')}
+                          className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                          <option value="auto">Auto</option>
+                          <option value="bn">বাংলা</option>
+                          <option value="hi">हिन्दी</option>
+                          <option value="en">English</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={transcribingVoice}
+                          onClick={() => void handleToggleVoiceRecording()}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            recordingVoice
+                              ? 'bg-rose-500 text-white'
+                              : 'border border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                          }`}
+                        >
+                          {recordingVoice ? (
+                            <>
+                              <Square className="h-3 w-3" /> Stop
+                            </>
+                          ) : transcribingVoice ? (
+                            <>
+                              <Loader2 className="h-3 w-3 animate-spin" /> Transcribing...
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3 w-3 text-emerald-500" /> Voice Note
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
                     <textarea
                       rows={4}
                       value={description}
@@ -975,6 +1318,21 @@ export function GrievanceWorkflow({
                       placeholder="Describe the issue and exact spot..."
                       className="cp-input"
                     />
+                    {voiceBengaliPreview && (
+                      <p className="mt-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-[11px] text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                        <strong>বাংলা:</strong> {voiceBengaliPreview}
+                      </p>
+                    )}
+                    {!isOnline && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveOffline()}
+                        className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"
+                      >
+                        <WifiOff className="h-3.5 w-3.5" />
+                        Save to Offline Queue (auto-syncs later)
+                      </button>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
@@ -986,7 +1344,7 @@ export function GrievanceWorkflow({
                         href={jurisdiction.portalUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 hover:underline dark:text-amber-400"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
                       >
                         Official site <ExternalLink className="h-3 w-3" />
                       </a>
@@ -999,7 +1357,7 @@ export function GrievanceWorkflow({
                         type="checkbox"
                         checked={preferEmailFallback}
                         onChange={(e) => setPreferEmailFallback(e.target.checked)}
-                        className="h-4 w-4 rounded accent-amber-500"
+                        className="h-4 w-4 rounded accent-emerald-500"
                       />
                       Send directly via email
                     </label>
@@ -1008,7 +1366,7 @@ export function GrievanceWorkflow({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-amber-500 py-3.5 text-sm font-extrabold text-zinc-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50"
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-extrabold text-zinc-950 shadow-sm transition hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     {submitting ? 'Submitting report...' : 'Submit report'}

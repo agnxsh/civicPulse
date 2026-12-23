@@ -3,7 +3,7 @@ import {
   detectCivicJurisdiction,
   findBoroughByWard,
   type GeoLocation,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import { lookupExactKmcWard } from './kmcWardLookup.js';
 
 interface NominatimAddress {
@@ -164,7 +164,7 @@ async function fetchNominatimReverse(lat: number, lng: number): Promise<Nominati
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
     const resp = await fetch(url, {
       headers: {
-        'User-Agent': 'CivicPulseKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
+        'User-Agent': 'CiviclyKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
         'Accept-Language': 'en',
       },
       signal: controller.signal,
@@ -184,7 +184,7 @@ async function fetchPhotonReverse(lat: number, lng: number): Promise<NominatimRe
   try {
     const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=en`;
     const resp = await fetch(url, {
-      headers: { 'User-Agent': 'CivicPulseKolkata/0.2' },
+      headers: { 'User-Agent': 'CiviclyKolkata/0.2' },
       signal: controller.signal,
     });
     if (!resp.ok) return null;
@@ -356,7 +356,7 @@ export async function searchKolkataLocations(query: string): Promise<GeoLocation
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(searchQuery)}&addressdetails=1&limit=5&countrycodes=in`;
     const resp = await fetch(url, {
       headers: {
-        'User-Agent': 'CivicPulseKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
+        'User-Agent': 'CiviclyKolkata/0.2 (https://github.com/agnxsh/civicPulse)',
         'Accept-Language': 'en',
       },
       signal: controller.signal,

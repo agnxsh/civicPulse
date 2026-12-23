@@ -9,7 +9,7 @@ import {
   findBoroughByWard,
   generateFictitiousKolkataName,
   resolveAuthorityEmails,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import { buildApp } from '../app.js';
 import { lookupExactKmcWard } from '../services/kmcWardLookup.js';
 
@@ -90,9 +90,9 @@ describe('Kolkata Civic Directory & Formatters', () => {
   });
 });
 
-describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
+describe('Civicly API End-to-End (Guest, OTP, Analyze, Submit)', () => {
   it('supports guest alias login, photo report generation, and dry-run grievance submission', async () => {
-    const tmpDir = path.join(os.tmpdir(), `civicpulse-test-${Date.now()}`);
+    const tmpDir = path.join(os.tmpdir(), `civicly-test-${Date.now()}`);
     const app = await buildApp({
       nodeEnv: 'test',
       dataDir: tmpDir,
@@ -176,11 +176,17 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
     const resolveResp = await app.inject({
       method: 'PATCH',
       url: `/api/v1/grievances/${grievance.id}/resolution`,
-      payload: { resolutionStatus: 'resolved' },
+      payload: {
+        resolutionStatus: 'resolved',
+        afterImageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+        note: 'Road patched and cleared',
+      },
     });
     expect(resolveResp.statusCode).toBe(200);
     expect(resolveResp.json().item.resolutionStatus).toBe('resolved');
     expect(resolveResp.json().item.resolvedAt).toBeTruthy();
+    expect(resolveResp.json().item.resolutionProof?.aiVerifiedCleared).toBe(true);
 
     // 3d. Verify runtime OAuth providers endpoint
     const providersResp = await app.inject({
@@ -205,7 +211,7 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
   });
 
   it('supports 6-digit OTP request & verification', async () => {
-    const tmpDir = path.join(os.tmpdir(), `civicpulse-otp-${Date.now()}`);
+    const tmpDir = path.join(os.tmpdir(), `civicly-otp-${Date.now()}`);
     const app = await buildApp({
       nodeEnv: 'test',
       dataDir: tmpDir,
@@ -240,7 +246,7 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
   });
 
   it('notifies user that everything looks fine when no problem is detected', async () => {
-    const tmpDir = path.join(os.tmpdir(), `civicpulse-noproblem-${Date.now()}`);
+    const tmpDir = path.join(os.tmpdir(), `civicly-noproblem-${Date.now()}`);
     const app = await buildApp({
       nodeEnv: 'test',
       dataDir: tmpDir,
@@ -268,7 +274,7 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
   });
 
   it('strictly blocks offensive, hateful, and sexualized content from appearing on the feed', async () => {
-    const tmpDir = path.join(os.tmpdir(), `civicpulse-mod-${Date.now()}`);
+    const tmpDir = path.join(os.tmpdir(), `civicly-mod-${Date.now()}`);
     const app = await buildApp({
       nodeEnv: 'test',
       dataDir: tmpDir,
@@ -373,6 +379,119 @@ describe('CivicPulse API End-to-End (Guest, OTP, Analyze, Submit)', () => {
     const feedAfterClean = await app.inject({ method: 'GET', url: '/api/v1/feed' });
     expect(feedAfterClean.statusCode).toBe(200);
     expect(feedAfterClean.json().total).toBe(1);
+
+    await app.close();
+  });
+
+  it('supports spatial duplicate detection, Me Too endorsement, community resolution, scorecards, SLA escalation, and voice transcription', async () => {
+    const tmpDir = path.join(os.tmpdir(), `civicly-test-features-${Date.now()}`);
+    const app = await buildApp({
+      nodeEnv: 'test',
+      dataDir: tmpDir,
+      aiProvider: 'heuristic',
+      submissionMode: 'dry_run',
+    });
+
+    const guest1 = (await app.inject({ method: 'POST', url: '/api/v1/auth/guest', payload: { fictitiousName: 'Suman Das' } })).json();
+    const guest2 = (await app.inject({ method: 'POST', url: '/api/v1/auth/guest', payload: { fictitiousName: 'Rina Sen' } })).json();
+
+    const submitResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/grievances',
+      headers: { Authorization: `Bearer ${guest1.token}` },
+      payload: {
+        title: 'Waterlogging near Park Street crossing',
+        description: 'Stagnant knee-deep rainwater blocking pedestrians near Park Street.',
+        departmentCode: 'DRAINAGE',
+        complaintSubcategory: 'Waterlogging / Stagnant Street Water',
+        severity: 'high',
+        location: { latitude: 22.5513, longitude: 88.3526 },
+        imageBase64: SAMPLE_IMAGE_BASE64,
+        mimeType: 'image/png',
+      },
+    });
+    expect(submitResp.statusCode).toBe(201);
+    const created = submitResp.json();
+
+    // 1. Nearby duplicate detection within 100m
+    const nearbyResp = await app.inject({
+      method: 'GET',
+      url: '/api/v1/grievances/nearby?lat=22.5515&lng=88.3527&departmentCode=DRAINAGE&radiusMeters=100',
+    });
+    expect(nearbyResp.statusCode).toBe(200);
+    expect(nearbyResp.json().matches.length).toBe(1);
+    expect(nearbyResp.json().matches[0].id).toBe(created.id);
+
+    // 2. Me Too endorsement by second citizen
+    const endorseResp = await app.inject({
+      method: 'POST',
+      url: `/api/v1/grievances/${created.id}/endorse`,
+      headers: { Authorization: `Bearer ${guest2.token}` },
+      payload: { note: 'Same waterlogging outside our gate too' },
+    });
+    expect(endorseResp.statusCode).toBe(200);
+    expect(endorseResp.json().item.endorsementCount).toBe(2);
+
+    // 3. Unverified resolve without photo should return 400
+    const unverifiedResolve = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/grievances/${created.id}/resolution`,
+      payload: { resolutionStatus: 'resolved' },
+    });
+    expect(unverifiedResolve.statusCode).toBe(400);
+
+    // 4. Community confirmation (2 neighbors -> resolved)
+    const c1 = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/grievances/${created.id}/resolution`,
+      headers: { Authorization: `Bearer ${guest1.token}` },
+      payload: { resolutionStatus: 'in_progress', action: 'confirm_resolved' },
+    });
+    expect(c1.statusCode).toBe(200);
+    expect(c1.json().item.communityConfirmations).toBe(1);
+    expect(c1.json().item.resolutionStatus).toBe('in_progress');
+
+    const c2 = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/grievances/${created.id}/resolution`,
+      headers: { Authorization: `Bearer ${guest2.token}` },
+      payload: { resolutionStatus: 'resolved', action: 'confirm_resolved' },
+    });
+    expect(c2.statusCode).toBe(200);
+    expect(c2.json().item.communityConfirmations).toBe(2);
+    expect(c2.json().item.resolutionStatus).toBe('resolved');
+
+    // 5. Scorecards endpoint
+    const scorecardsResp = await app.inject({ method: 'GET', url: '/api/v1/scorecards' });
+    expect(scorecardsResp.statusCode).toBe(200);
+    const sc = scorecardsResp.json();
+    expect(sc.summary.totalReports).toBe(1);
+    expect(sc.summary.resolvedReports).toBe(1);
+    expect(sc.wards.length).toBeGreaterThan(0);
+
+    // 6. SLA escalation + RTI draft
+    const escalateResp = await app.inject({
+      method: 'POST',
+      url: `/api/v1/grievances/${created.id}/escalate`,
+      payload: {},
+    });
+    expect(escalateResp.statusCode).toBe(200);
+    expect(escalateResp.json().escalationCount).toBe(1);
+    expect(escalateResp.json().rtiDraftText).toContain('RIGHT TO INFORMATION ACT');
+
+    // 7. Voice transcription (Bengali / Hindi / English)
+    const voiceResp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reports/transcribe-voice',
+      payload: {
+        audioBase64: Buffer.from('fake-webm-audio-bytes-for-test').toString('base64'),
+        mimeType: 'audio/webm',
+        languageHint: 'bn',
+      },
+    });
+    expect(voiceResp.statusCode).toBe(200);
+    expect(voiceResp.json().formalEnglishText).toBeTruthy();
+    expect(voiceResp.json().formalBengaliText).toBeTruthy();
 
     await app.close();
   });

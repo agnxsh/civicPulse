@@ -5,38 +5,45 @@ import type {
   AuthProvidersConfig,
   AuthSession,
   CreateGrievanceRequest,
+  EndorseGrievanceRequest,
   GeoLocation,
   GoogleAuthRequest,
   GrievanceRecord,
   GuestAuthRequest,
+  NearbyDuplicateMatch,
   OtpRequest,
   OtpVerify,
   PublicFeedItem,
   ResolutionStatus,
+  ScorecardsResponse,
+  SlaEscalationResponse,
+  TranscribeVoiceRequest,
+  TranscribeVoiceResult,
+  UpdateResolutionRequest,
   UserProfile,
 } from './types.js';
 
-export interface CivicPulseClientOptions {
+export interface CiviclyClientOptions {
   baseUrl: string;
   getToken?: () => string | null | undefined | Promise<string | null | undefined>;
 }
 
-export class CivicPulseApiError extends Error {
+export class CiviclyApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
     public readonly details?: unknown,
   ) {
     super(message);
-    this.name = 'CivicPulseApiError';
+    this.name = 'CiviclyApiError';
   }
 }
 
-export class CivicPulseClient {
+export class CiviclyClient {
   private readonly baseUrl: string;
-  private readonly getToken?: CivicPulseClientOptions['getToken'];
+  private readonly getToken?: CiviclyClientOptions['getToken'];
 
-  constructor(options: CivicPulseClientOptions) {
+  constructor(options: CiviclyClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.getToken = options.getToken;
   }
@@ -63,7 +70,7 @@ export class CivicPulseClient {
           ? String((data as { error?: unknown }).error)
           : '';
       const msg = errorText || `Request failed with status ${response.status}`;
-      throw new CivicPulseApiError(response.status, msg, data);
+      throw new CiviclyApiError(response.status, msg, data);
     }
 
     return data as T;
@@ -184,11 +191,58 @@ export class CivicPulseClient {
 
   updateResolutionStatus(
     id: string,
-    resolutionStatus: ResolutionStatus,
+    resolutionStatusOrPayload: ResolutionStatus | UpdateResolutionRequest,
   ): Promise<{ item: PublicFeedItem }> {
+    const payload: UpdateResolutionRequest =
+      typeof resolutionStatusOrPayload === 'string'
+        ? { resolutionStatus: resolutionStatusOrPayload, mimeType: 'image/jpeg' }
+        : resolutionStatusOrPayload;
     return this.request(`/api/v1/grievances/${encodeURIComponent(id)}/resolution`, {
       method: 'PATCH',
-      body: JSON.stringify({ resolutionStatus }),
+      body: JSON.stringify(payload),
+    });
+  }
+
+  findNearbyGrievances(params: {
+    lat: number;
+    lng: number;
+    departmentCode?: string;
+    radiusMeters?: number;
+  }): Promise<{ matches: NearbyDuplicateMatch[] }> {
+    const qs = new URLSearchParams({
+      lat: String(params.lat),
+      lng: String(params.lng),
+    });
+    if (params.departmentCode) qs.set('departmentCode', params.departmentCode);
+    if (params.radiusMeters) qs.set('radiusMeters', String(params.radiusMeters));
+    return this.request(`/api/v1/grievances/nearby?${qs.toString()}`, { method: 'GET' });
+  }
+
+  endorseGrievance(
+    id: string,
+    input: EndorseGrievanceRequest = { mimeType: 'image/jpeg' },
+  ): Promise<{ item: PublicFeedItem; alreadyEndorsed?: boolean }> {
+    return this.request(`/api/v1/grievances/${encodeURIComponent(id)}/endorse`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getScorecards(): Promise<ScorecardsResponse> {
+    return this.request<ScorecardsResponse>('/api/v1/scorecards', { method: 'GET' });
+  }
+
+  escalateGrievance(id: string): Promise<SlaEscalationResponse> {
+    return this.request<SlaEscalationResponse>(`/api/v1/grievances/${encodeURIComponent(id)}/escalate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  transcribeVoice(input: TranscribeVoiceRequest): Promise<TranscribeVoiceResult> {
+    return this.request<TranscribeVoiceResult>('/api/v1/reports/transcribe-voice', {
+      method: 'POST',
+      body: JSON.stringify(input),
     });
   }
 }

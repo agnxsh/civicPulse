@@ -3,7 +3,7 @@ import {
   buildFormalGrievanceEmail,
   type KmcPortalFormPayload,
   type SubmissionAttempt,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AppConfig } from '../../config.js';
 
 export interface EmailFallbackContext {
@@ -27,7 +27,7 @@ function parseSender(fromHeader: string): { name: string; email: string } {
   if (match) {
     return { name: match[1].trim(), email: match[2].trim() };
   }
-  return { name: 'CivicPulse Kolkata', email: fromHeader.trim() };
+  return { name: 'Civicly Kolkata', email: fromHeader.trim() };
 }
 
 export class EmailFallbackAdapter {
@@ -125,7 +125,7 @@ export class EmailFallbackAdapter {
         from: this.config.smtp.from,
         to: recipients.join(', '),
         replyTo:
-          ctx.payload.emailId && !ctx.payload.emailId.endsWith('@civicpulse.in')
+          ctx.payload.emailId && !ctx.payload.emailId.endsWith('@civicly.in')
             ? ctx.payload.emailId
             : undefined,
         subject: formatted.subject,
@@ -160,6 +160,100 @@ export class EmailFallbackAdapter {
           ? 'Cloud host blocked outbound SMTP port 587. Report saved with tracking ID — use WhatsApp or 1-tap Email App button below (or add BREVO_API_KEY for instant HTTPS email).'
           : 'SMTP email fallback delivery failed.',
         fallbackReason: rawMsg,
+      };
+    }
+  }
+
+  async sendCustomEmail(params: {
+    to: string[];
+    subject: string;
+    text: string;
+    html: string;
+    referenceTag: string;
+  }): Promise<SubmissionAttempt> {
+    const attemptedAt = new Date().toISOString();
+    const recipients = this.config.smtp.overrideTo
+      ? [this.config.smtp.overrideTo]
+      : params.to;
+
+    if (this.config.submissionMode === 'dry_run') {
+      return {
+        channel: 'dry_run',
+        attemptedAt,
+        success: true,
+        referenceId: `DRY-ESC-${params.referenceTag}`,
+        target: recipients.join(', '),
+        message: `Dry-run SLA escalation logged for ${recipients.join(', ')}.`,
+      };
+    }
+
+    if (this.config.brevoApiKey) {
+      try {
+        const sender = parseSender(this.config.smtp.from);
+        const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': this.config.brevoApiKey,
+          },
+          body: JSON.stringify({
+            sender,
+            to: recipients.map((email) => ({ email })),
+            subject: params.subject,
+            textContent: params.text,
+            htmlContent: params.html,
+          }),
+        });
+        if (resp.ok) {
+          return {
+            channel: 'email_fallback',
+            attemptedAt,
+            success: true,
+            referenceId: `BREVO-ESC-${params.referenceTag}`,
+            target: recipients.join(', '),
+            message: `SLA escalation email delivered via Brevo to ${recipients.join(', ')}.`,
+          };
+        }
+      } catch {
+        // fall through to SMTP
+      }
+    }
+
+    try {
+      const transporter = nodemailer.createTransport({
+        host: this.config.smtp.host,
+        port: this.config.smtp.port,
+        secure: this.config.smtp.secure,
+        connectionTimeout: 5500,
+        greetingTimeout: 5500,
+        socketTimeout: 7500,
+        auth: this.config.smtp.user
+          ? { user: this.config.smtp.user, pass: this.config.smtp.pass }
+          : undefined,
+      });
+      const info = await transporter.sendMail({
+        from: this.config.smtp.from,
+        to: recipients.join(', '),
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+      });
+      return {
+        channel: 'email_fallback',
+        attemptedAt,
+        success: true,
+        referenceId: info.messageId || `MAIL-ESC-${params.referenceTag}`,
+        target: recipients.join(', '),
+        message: `SLA escalation email sent to ${recipients.join(', ')}.`,
+      };
+    } catch (error) {
+      return {
+        channel: 'email_fallback',
+        attemptedAt,
+        success: false,
+        target: recipients.join(', '),
+        message: 'SLA escalation email delivery failed; use the RTI / Commissioner mailto draft.',
+        fallbackReason: error instanceof Error ? error.message : String(error),
       };
     }
   }

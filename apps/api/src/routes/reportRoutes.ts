@@ -1,9 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AnalyzePhotoRequestSchema, KMC_BOROUGHS, KMC_DEPARTMENTS } from '@civicpulse/shared';
+import {
+  AnalyzePhotoRequestSchema,
+  KMC_BOROUGHS,
+  KMC_DEPARTMENTS,
+  TranscribeVoiceRequestSchema,
+} from '@civicly/shared';
 import { enrichKolkataLocation, searchKolkataLocations } from '../services/geocodingService.js';
 import type { ContentModerationService } from '../services/contentModerationService.js';
 import type { VisionReportService } from '../services/visionReportService.js';
+import type { VoiceTranscriptionService } from '../services/voiceTranscriptionService.js';
+import type { JsonStore } from '../store/jsonStore.js';
 
 const ResolveLocationSchema = z.object({
   latitude: z.number().min(-90).max(90),
@@ -20,6 +27,8 @@ export async function registerReportRoutes(
   app: FastifyInstance,
   visionService: VisionReportService,
   moderationService: ContentModerationService,
+  voiceService: VoiceTranscriptionService,
+  store: JsonStore,
 ) {
   app.get('/api/v1/kolkata/directory', async () => {
     return {
@@ -72,12 +81,46 @@ export async function registerReportRoutes(
       return reply.status(422).send({
         error:
           modCheck.reason ||
-          'This photo or note violates CivicPulse safety guidelines and cannot be uploaded.',
+          'This photo or note violates Civicly safety guidelines and cannot be uploaded.',
         moderation: modCheck,
       });
     }
 
     const analysis = await visionService.analyzePhoto(parsed.data);
+
+    // Spatial clustering: check if nearby unresolved reports exist for the same department
+    if (parsed.data.location && analysis.problemDetected) {
+      const nearby = await store.findNearbyGrievances({
+        latitude: parsed.data.location.latitude,
+        longitude: parsed.data.location.longitude,
+        radiusMeters: 100,
+        departmentCode: analysis.departmentCode,
+      });
+      if (nearby.length > 0) {
+        analysis.nearbyDuplicates = nearby;
+      }
+    }
+
     return reply.send(analysis);
+  });
+
+  app.post('/api/v1/reports/transcribe-voice', async (request, reply) => {
+    const parsed = TranscribeVoiceRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Invalid voice transcription request',
+        issues: parsed.error.issues,
+      });
+    }
+
+    const result = await voiceService.transcribe(parsed.data);
+    const modCheck = moderationService.checkText([result.transcript, result.formalEnglishText]);
+    if (modCheck.status === 'rejected') {
+      return reply.status(422).send({
+        error: modCheck.reason || 'Voice note violates Civicly safety guidelines.',
+      });
+    }
+
+    return reply.send(result);
   });
 }

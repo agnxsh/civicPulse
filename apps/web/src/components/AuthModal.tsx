@@ -5,7 +5,7 @@ import {
   generateFictitiousKolkataName,
   type AuthProvidersConfig,
   type AuthSession,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import { Shuffle, Smartphone, ShieldCheck, UserRound, X } from 'lucide-react';
 import { apiClient, saveStoredSession } from '@/lib/api';
 
@@ -329,7 +329,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
               tab === 'guest'
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-emerald-500 dark:text-zinc-950'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
@@ -344,7 +344,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
               tab === 'otp'
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-emerald-500 dark:text-zinc-950'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
@@ -359,7 +359,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             }}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
               tab === 'oauth'
-                ? 'bg-white text-zinc-900 shadow-sm dark:bg-amber-500 dark:text-zinc-950'
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-emerald-500 dark:text-zinc-950'
                 : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
             }`}
           >
@@ -392,9 +392,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 <button
                   type="button"
                   onClick={() => setFictitiousName(generateFictitiousKolkataName())}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
-                  <Shuffle className="h-3.5 w-3.5 text-amber-500" />
+                  <Shuffle className="h-3.5 w-3.5 text-emerald-500" />
                   Random
                 </button>
               </div>
@@ -428,7 +428,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[44px] w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-emerald-400 disabled:opacity-50"
             >
               {busy ? 'Signing in...' : 'Continue as guest'}
             </button>
@@ -443,7 +443,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 onClick={() => setOtpChannel('phone')}
                 className={`rounded-xl border py-2 text-xs font-semibold transition ${
                   otpChannel === 'phone'
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : 'border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400'
                 }`}
               >
@@ -454,7 +454,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 onClick={() => setOtpChannel('email')}
                 className={`rounded-xl border py-2 text-xs font-semibold transition ${
                   otpChannel === 'email'
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : 'border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400'
                 }`}
               >
@@ -478,7 +478,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                   type="button"
                   onClick={handleRequestOtp}
                   disabled={busy || otpDestination.trim().length < 5}
-                  className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
+                  className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-emerald-400 disabled:opacity-50"
                 >
                   {otpRequested ? 'Resend' : 'Send OTP'}
                 </button>
@@ -492,14 +492,14 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             )}
 
             {devOtpHint && (
-              <div className="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-zinc-800 dark:text-zinc-200">
                   OTP code: <strong className="text-sm font-extrabold">{devOtpHint}</strong>
                 </p>
                 <button
                   type="button"
                   onClick={() => setOtpCode(devOtpHint)}
-                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-400"
+                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400"
                 >
                   Fill code
                 </button>
@@ -540,7 +540,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 <button
                   type="submit"
                   disabled={busy || otpCode.trim().length !== 6}
-                  className="min-h-[44px] w-full rounded-xl bg-amber-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-amber-400 disabled:opacity-50"
+                  className="min-h-[44px] w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-zinc-950 shadow-sm transition hover:bg-emerald-400 disabled:opacity-50"
                 >
                   {busy ? 'Verifying...' : 'Verify & sign in'}
                 </button>
@@ -586,14 +586,14 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                   <button
                     type="button"
                     onClick={() => setTab('guest')}
-                    className="min-h-[40px] rounded-xl bg-amber-500 text-xs font-bold text-zinc-950 hover:bg-amber-400"
+                    className="min-h-[40px] rounded-xl bg-emerald-500 text-xs font-bold text-zinc-950 hover:bg-emerald-400"
                   >
                     Use guest
                   </button>
                   <button
                     type="button"
                     onClick={() => setTab('otp')}
-                    className="min-h-[40px] rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:border-amber-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="min-h-[40px] rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-800 hover:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                   >
                     Use OTP
                   </button>

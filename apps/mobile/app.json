@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "CivicPulse Kolkata",
-    "slug": "civicpulse-kolkata",
-    "scheme": "civicpulse",
+    "name": "Civicly Kolkata",
+    "slug": "civicly-kolkata",
+    "scheme": "civicly",
     "version": "0.1.0",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
@@ -10,16 +10,16 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.civicpulse.kolkata",
+      "bundleIdentifier": "com.civicly.kolkata",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "CivicPulse needs camera access to photograph civic issues in Kolkata and auto-generate KMC grievance reports.",
-        "NSLocationWhenInUseUsageDescription": "CivicPulse uses your location to detect your Kolkata KMC Ward and Borough automatically.",
-        "NSPhotoLibraryUsageDescription": "CivicPulse lets you attach an existing photo of a civic issue."
+        "NSCameraUsageDescription": "Civicly needs camera access to photograph civic issues in Kolkata and auto-generate KMC grievance reports.",
+        "NSLocationWhenInUseUsageDescription": "Civicly uses your location to detect your Kolkata KMC Ward and Borough automatically.",
+        "NSPhotoLibraryUsageDescription": "Civicly lets you attach an existing photo of a civic issue."
       }
     },
     "android": {
-      "package": "com.civicpulse.kolkata",
+      "package": "com.civicly.kolkata",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -30,13 +30,13 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow CivicPulse Kolkata to access your camera to capture civic issues."
+          "cameraPermission": "Allow Civicly Kolkata to access your camera to capture civic issues."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow CivicPulse Kolkata to detect your KMC Ward and landmark."
+          "locationWhenInUsePermission": "Allow Civicly Kolkata to detect your KMC Ward and landmark."
         }
       ],
       "expo-apple-authentication",

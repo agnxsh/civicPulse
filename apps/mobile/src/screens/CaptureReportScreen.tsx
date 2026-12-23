@@ -27,9 +27,15 @@ import {
   type GeoLocation,
   type GrievanceRecord,
   type KmcDepartmentCode,
+  type NearbyDuplicateMatch,
   type Severity,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import { mobileApiClient } from '../lib/api';
+import {
+  enqueueMobileOfflineReport,
+  listMobileOfflineQueue,
+  removeMobileOfflineReport,
+} from '../lib/offlineQueue';
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -135,6 +141,44 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noProblemNotice, setNoProblemNotice] = useState<string | null>(null);
+  const [nearbyDuplicates, setNearbyDuplicates] = useState<NearbyDuplicateMatch[]>([]);
+  const [offlineCount, setOfflineCount] = useState(0);
+
+  const syncOfflineQueue = useCallback(async () => {
+    const queued = await listMobileOfflineQueue();
+    setOfflineCount(queued.length);
+    for (const item of queued) {
+      try {
+        const loc = item.location ?? { latitude: 22.5656, longitude: 88.3516 };
+        const ai = await mobileApiClient.analyzePhoto({
+          imageBase64: item.imageBase64,
+          mimeType: 'image/jpeg',
+          location: loc,
+        });
+        const created = await mobileApiClient.submitGrievance({
+          title: item.title || ai.title || 'Offline civic grievance',
+          description: item.description || ai.summary || 'Synced from mobile offline queue.',
+          departmentCode: item.departmentCode || ai.departmentCode,
+          complaintSubcategory: item.complaintSubcategory || ai.complaintSubcategory,
+          severity: item.severity || ai.severity,
+          location: loc,
+          imageBase64: item.imageBase64,
+          mimeType: 'image/jpeg',
+          preferEmailFallback: false,
+        });
+        await removeMobileOfflineReport(item.id);
+        onSubmitted(created);
+      } catch {
+        // Keep in queue for next retry
+      }
+    }
+    const remaining = await listMobileOfflineQueue();
+    setOfflineCount(remaining.length);
+  }, [onSubmitted]);
+
+  useEffect(() => {
+    void syncOfflineQueue();
+  }, [syncOfflineQueue]);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -272,8 +316,19 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         setTitle(result.title);
         setDescription(result.summary);
       }
+      setNearbyDuplicates(result.nearbyDuplicates ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Auto-report generation failed');
+      await enqueueMobileOfflineReport({
+        imageBase64: dataUrl,
+        location: overrideLocation ?? location,
+      });
+      const queued = await listMobileOfflineQueue();
+      setOfflineCount(queued.length);
+      setError(
+        err instanceof Error
+          ? `${err.message} — Saved to Offline Queue (${queued.length})`
+          : 'Saved to Offline Queue for auto-sync.',
+      );
     } finally {
       setAnalyzing(false);
     }
@@ -483,7 +538,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
     if (!permission) {
       return (
         <View style={styles.center}>
-          <ActivityIndicator color="#f59e0b" />
+          <ActivityIndicator color="#10b981" />
         </View>
       );
     }
@@ -493,7 +548,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
         <View style={styles.center}>
           <Text style={styles.permTitle}>OPTICS PERMISSION REQUIRED</Text>
           <Text style={styles.permBody}>
-            Grant camera access so CivicPulse can photograph Kolkata civic issues and compile a KMC
+            Grant camera access so Civicly can photograph Kolkata civic issues and compile a KMC
             grievance packet.
           </Text>
           <Pressable style={styles.amberBtn} onPress={requestPermission}>
@@ -570,7 +625,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
 
       {analyzing ? (
         <View style={styles.analyzingBox}>
-          <ActivityIndicator color="#f59e0b" />
+          <ActivityIndicator color="#10b981" />
           <Text style={styles.analyzingText}>INSPECTING EVIDENCE &amp; STREET ADDRESS...</Text>
         </View>
       ) : (
@@ -583,6 +638,44 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
           )}
 
           {error && <Text style={styles.errorText}>{error}</Text>}
+
+          {offlineCount > 0 && (
+            <Pressable style={styles.secondaryBtn} onPress={() => void syncOfflineQueue()}>
+              <Text style={styles.secondaryBtnText}>
+                SYNC {offlineCount} OFFLINE QUEUED REPORT(S)
+              </Text>
+            </Pressable>
+          )}
+
+          {nearbyDuplicates.length > 0 && (
+            <View style={styles.noticeBox}>
+              <Text style={styles.noticeTitle}>
+                {nearbyDuplicates.length} NEARBY UNRESOLVED REPORT(S)
+              </Text>
+              <Text style={styles.noticeBody}>
+                {nearbyDuplicates[0].title} ({nearbyDuplicates[0].distanceMeters}m away ·{' '}
+                {nearbyDuplicates[0].endorsementCount} affected)
+              </Text>
+              <Pressable
+                style={[styles.amberBtn, { marginTop: 8 }]}
+                onPress={async () => {
+                  try {
+                    const res = await mobileApiClient.endorseGrievance(nearbyDuplicates[0].id, {
+                      mimeType: 'image/jpeg',
+                    });
+                    Alert.alert(
+                      'ENDORSED',
+                      `${res.item.trackingNumber} now has ${res.item.endorsementCount} citizen(s) affected.`,
+                    );
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : 'Could not endorse');
+                  }
+                }}
+              >
+                <Text style={styles.amberBtnText}>ME TOO / ENDORSE EXISTING</Text>
+              </Pressable>
+            </View>
+          )}
 
           <Text style={styles.label}>QUICK-FILL PROBLEM VECTOR</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 2 }}>
@@ -712,7 +805,7 @@ export function CaptureReportScreen({ session, onSubmitted }: CaptureReportScree
                 value={preferEmailFallback}
                 onValueChange={setPreferEmailFallback}
                 trackColor={{ false: '#27272a', true: '#dc2626' }}
-                thumbColor={preferEmailFallback ? '#fbbf24' : '#ffffff'}
+                thumbColor={preferEmailFallback ? '#34d399' : '#ffffff'}
               />
             </View>
           </View>
@@ -747,14 +840,14 @@ const styles = StyleSheet.create({
   gpsPillBtn: {
     backgroundColor: 'rgba(5, 5, 7, 0.9)',
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     paddingHorizontal: 12,
     paddingVertical: 8,
     width: '100%',
     gap: 2,
   },
   gpsPill: {
-    color: '#fbbf24',
+    color: '#34d399',
     fontSize: 11,
     textAlign: 'center',
     fontWeight: '800',
@@ -787,7 +880,7 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     backgroundColor: 'rgba(0,0,0,0.85)',
     borderTopWidth: 1,
-    borderTopColor: '#f59e0b',
+    borderTopColor: '#10b981',
   },
   cameraActionBtn: {
     borderWidth: 1,
@@ -816,13 +909,13 @@ const styles = StyleSheet.create({
     height: 210,
     backgroundColor: '#000000',
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
   },
   receiptThumb: {
     width: '100%',
     height: 150,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     backgroundColor: '#000000',
   },
   retakeBtn: {
@@ -839,16 +932,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#0a0a0e',
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     padding: 16,
   },
-  analyzingText: { fontSize: 12, color: '#fbbf24', fontWeight: '700', fontFamily: MONO },
+  analyzingText: { fontSize: 12, color: '#34d399', fontWeight: '700', fontFamily: MONO },
   formCard: {
     backgroundColor: '#0a0a0e',
     padding: 14,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
   },
   noticeBox: {
     backgroundColor: '#450a0a',
@@ -857,20 +950,20 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 4,
   },
-  noticeTitle: { fontSize: 12, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  noticeTitle: { fontSize: 12, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   noticeBody: { fontSize: 11, color: '#ffffff', fontFamily: MONO },
   presetChip: {
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     backgroundColor: '#000000',
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  presetChipText: { fontSize: 10, fontWeight: '700', color: '#fbbf24', fontFamily: MONO },
+  presetChipText: { fontSize: 10, fontWeight: '700', color: '#34d399', fontFamily: MONO },
   label: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#fbbf24',
+    color: '#34d399',
     fontFamily: MONO,
     letterSpacing: 1,
   },
@@ -892,7 +985,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  deptPillActive: { borderColor: '#fbbf24', backgroundColor: '#f59e0b' },
+  deptPillActive: { borderColor: '#34d399', backgroundColor: '#10b981' },
   deptPillText: { fontSize: 11, color: '#e4e4e7', fontWeight: '700', fontFamily: MONO },
   deptPillTextActive: { fontSize: 11, color: '#000000', fontWeight: '800', fontFamily: MONO },
   routingBox: {
@@ -901,7 +994,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 12,
   },
-  routingTitle: { fontSize: 12, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  routingTitle: { fontSize: 12, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   routingMeta: { fontSize: 10, color: '#e4e4e7', marginTop: 2, fontFamily: MONO },
   redBtn: {
     backgroundColor: '#dc2626',
@@ -919,7 +1012,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   amberBtn: {
-    backgroundColor: '#f59e0b',
+    backgroundColor: '#10b981',
     borderWidth: 2,
     borderColor: '#ffffff',
     paddingVertical: 13,
@@ -935,19 +1028,19 @@ const styles = StyleSheet.create({
   },
   secondaryBtn: {
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: '#000000',
     alignItems: 'center',
   },
-  secondaryBtnText: { color: '#fbbf24', fontWeight: '700', fontSize: 11, fontFamily: MONO },
+  secondaryBtnText: { color: '#34d399', fontWeight: '700', fontSize: 11, fontFamily: MONO },
   receiptCard: {
     backgroundColor: '#0a0a0e',
     padding: 16,
     gap: 10,
     borderWidth: 2,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
   },
   receiptBadge: {
     alignSelf: 'flex-start',
@@ -968,12 +1061,12 @@ const styles = StyleSheet.create({
     fontFamily: MONO,
     letterSpacing: 1,
   },
-  receiptRef: { fontSize: 13, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  receiptRef: { fontSize: 13, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   metaText: { fontSize: 12, color: '#e4e4e7', fontFamily: MONO },
   sectionHeader: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#fbbf24',
+    color: '#34d399',
     marginTop: 6,
     fontFamily: MONO,
   },
@@ -983,7 +1076,7 @@ const styles = StyleSheet.create({
     borderColor: '#52525b',
     padding: 10,
   },
-  attemptChannel: { fontSize: 11, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  attemptChannel: { fontSize: 11, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   attemptMsg: { fontSize: 11, color: '#ffffff', marginTop: 2, fontFamily: MONO },
   attemptReason: { fontSize: 10, color: '#fca5a5', marginTop: 2, fontFamily: MONO },
   errorText: { color: '#fca5a5', fontSize: 11, fontWeight: '700', fontFamily: MONO },

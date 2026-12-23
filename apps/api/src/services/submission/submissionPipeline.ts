@@ -15,7 +15,7 @@ import {
   type ModerationDecision,
   type SubmissionAttempt,
   type UserProfile,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AppConfig } from '../../config.js';
 import { enrichKolkataLocation } from '../geocodingService.js';
 import { EmailFallbackAdapter } from './emailFallbackAdapter.js';

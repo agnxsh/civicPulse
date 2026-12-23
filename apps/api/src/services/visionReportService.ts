@@ -4,7 +4,7 @@ import {
   type AnalyzePhotoRequest,
   type KmcDepartmentCode,
   type Severity,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AppConfig } from '../config.js';
 import { enrichKolkataLocation } from './geocodingService.js';
 
@@ -429,5 +429,108 @@ export class VisionReportService {
     const rawText = body.choices?.[0]?.message?.content ?? '{}';
     const parsed = JSON.parse(rawText) as RawAiPayload;
     return normalizeAiOutput(parsed, 'openai', location, false);
+  }
+
+  async verifyResolutionPhoto(params: {
+    imageBase64: string;
+    mimeType: string;
+    originalTitle: string;
+    departmentCode: KmcDepartmentCode;
+    note?: string;
+  }): Promise<{ cleared: boolean; reason: string; provider: 'gemini' | 'openai' | 'heuristic' }> {
+    const cleanBase64 = stripDataUrlPrefix(params.imageBase64);
+    const prompt = `You are verifying a civic "After" resolution photograph for Kolkata Municipal Corporation.
+Original grievance: "${params.originalTitle}" (Department: ${params.departmentCode}).
+${params.note ? `Citizen note: ${params.note}` : ''}
+Inspect the photo and return strict JSON: {"cleared": boolean, "reason": "one short sentence"}
+Set cleared=true if the hazard appears repaired/cleaned/resolved, or cleared=false if the same civic defect is clearly still present.`;
+
+    if (this.config.aiProvider === 'gemini' && this.config.geminiApiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${this.config.geminiModel}:generateContent?key=${encodeURIComponent(this.config.geminiApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType: params.mimeType, data: cleanBase64 } },
+                  ],
+                },
+              ],
+              generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+            }),
+          },
+        );
+        if (resp.ok) {
+          const body = (await resp.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const parsed = JSON.parse(body.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}') as {
+            cleared?: boolean;
+            reason?: string;
+          };
+          return {
+            cleared: parsed.cleared !== false,
+            reason: parsed.reason?.trim() || 'Vision AI verified the follow-up photograph.',
+            provider: 'gemini',
+          };
+        }
+      } catch {
+        // fall through to heuristic
+      }
+    }
+
+    if (this.config.aiProvider === 'openai' && this.config.openaiApiKey) {
+      try {
+        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.config.openaiApiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.config.openaiModel,
+            response_format: { type: 'json_object' },
+            temperature: 0.1,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt },
+                  { type: 'image_url', image_url: { url: `data:${params.mimeType};base64,${cleanBase64}` } },
+                ],
+              },
+            ],
+          }),
+        });
+        if (resp.ok) {
+          const body = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          const parsed = JSON.parse(body.choices?.[0]?.message?.content ?? '{}') as {
+            cleared?: boolean;
+            reason?: string;
+          };
+          return {
+            cleared: parsed.cleared !== false,
+            reason: parsed.reason?.trim() || 'Vision AI verified the follow-up photograph.',
+            provider: 'openai',
+          };
+        }
+      } catch {
+        // fall through to heuristic
+      }
+    }
+
+    const stillBroken = Boolean(params.note && /\b(still|not fixed|broken|pending|dirty)\b/i.test(params.note));
+    return {
+      cleared: !stillBroken,
+      reason: stillBroken
+        ? 'Follow-up note indicates the issue is still not fully resolved.'
+        : 'After-photo evidence attached and logged for civic resolution.',
+      provider: 'heuristic',
+    };
   }
 }

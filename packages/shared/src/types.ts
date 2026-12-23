@@ -143,6 +143,22 @@ export const AnalyzePhotoRequestSchema = z.object({
 });
 export type AnalyzePhotoRequest = z.infer<typeof AnalyzePhotoRequestSchema>;
 
+export const NearbyDuplicateMatchSchema = z.object({
+  id: z.string(),
+  trackingNumber: z.string(),
+  title: z.string(),
+  departmentCode: KmcDepartmentCodeSchema,
+  severity: SeveritySchema,
+  resolutionStatus: z.enum(['unresolved', 'in_progress', 'resolved']),
+  distanceMeters: z.number(),
+  endorsementCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  photoUrl: z.string().url().optional(),
+  imagePreviewDataUrl: z.string().optional(),
+  landmark: z.string().optional(),
+});
+export type NearbyDuplicateMatch = z.infer<typeof NearbyDuplicateMatchSchema>;
+
 export const AiAnalysisResultSchema = z.object({
   problemDetected: z.boolean().default(true),
   noProblemMessage: z.string().max(300).optional(),
@@ -157,6 +173,7 @@ export const AiAnalysisResultSchema = z.object({
   suggestedLocation: GeoLocationSchema.optional(),
   aiProviderUsed: z.enum(['gemini', 'openai', 'heuristic']),
   needsIssueSelection: z.boolean().optional(),
+  nearbyDuplicates: z.array(NearbyDuplicateMatchSchema).optional(),
 });
 export type AiAnalysisResult = z.infer<typeof AiAnalysisResultSchema>;
 
@@ -253,8 +270,41 @@ export const ModerationDecisionSchema = z.object({
 });
 export type ModerationDecision = z.infer<typeof ModerationDecisionSchema>;
 
+export const GrievanceEndorsementSchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  createdAt: z.string(),
+  note: z.string().max(400).optional(),
+  hasPhoto: z.boolean().optional(),
+});
+export type GrievanceEndorsement = z.infer<typeof GrievanceEndorsementSchema>;
+
+export const EndorseGrievanceRequestSchema = z.object({
+  note: z.string().trim().max(400).optional(),
+  imageBase64: z.string().min(50).optional(),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
+  reporterOverrideName: z.string().trim().min(2).max(80).optional(),
+});
+export type EndorseGrievanceRequest = z.infer<typeof EndorseGrievanceRequestSchema>;
+
+export const ResolutionProofSchema = z.object({
+  submittedByUserId: z.string(),
+  submittedByName: z.string(),
+  submittedAt: z.string(),
+  afterPhotoUrl: z.string().url().optional(),
+  afterImagePreviewDataUrl: z.string().optional(),
+  note: z.string().max(500).optional(),
+  aiVerifiedCleared: z.boolean().optional(),
+  aiVerificationReason: z.string().max(400).optional(),
+});
+export type ResolutionProof = z.infer<typeof ResolutionProofSchema>;
+
 export const UpdateResolutionRequestSchema = z.object({
   resolutionStatus: ResolutionStatusSchema,
+  afterImageBase64: z.string().min(50).optional(),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
+  note: z.string().trim().max(500).optional(),
+  action: z.enum(['submit_proof', 'confirm_resolved', 'reopen']).optional(),
 });
 export type UpdateResolutionRequest = z.infer<typeof UpdateResolutionRequestSchema>;
 
@@ -266,6 +316,14 @@ export const GrievanceRecordSchema = z.object({
   status: GrievanceStatusSchema,
   resolutionStatus: ResolutionStatusSchema.optional(),
   resolvedAt: z.string().optional(),
+  resolutionProof: ResolutionProofSchema.optional(),
+  communityConfirmations: z.number().int().nonnegative().optional(),
+  confirmedByUserIds: z.array(z.string()).optional(),
+  endorsementCount: z.number().int().nonnegative().optional(),
+  endorsedByUserIds: z.array(z.string()).optional(),
+  endorsements: z.array(GrievanceEndorsementSchema).optional(),
+  escalationCount: z.number().int().nonnegative().optional(),
+  lastEscalatedAt: z.string().optional(),
   moderationStatus: ModerationStatusSchema.optional(),
   feedVisible: z.boolean().optional(),
   moderationReason: z.string().max(400).optional(),
@@ -302,6 +360,13 @@ export const PublicFeedItemSchema = z.object({
   status: GrievanceStatusSchema,
   resolutionStatus: ResolutionStatusSchema,
   resolvedAt: z.string().optional(),
+  resolutionProof: ResolutionProofSchema.optional(),
+  communityConfirmations: z.number().int().nonnegative().default(0),
+  endorsementCount: z.number().int().nonnegative().default(1),
+  slaHours: z.number().int().positive().optional(),
+  slaBreached: z.boolean().optional(),
+  escalationCount: z.number().int().nonnegative().default(0),
+  lastEscalatedAt: z.string().optional(),
   reporterDisplayName: z.string(),
   isFictitiousReporter: z.boolean(),
   title: z.string(),
@@ -319,3 +384,99 @@ export const PublicFeedItemSchema = z.object({
   whatsappDeepLink: z.string().url(),
 });
 export type PublicFeedItem = z.infer<typeof PublicFeedItemSchema>;
+
+// ---------------------------------------------------------------------------
+// Ward / Borough Scorecards & Hotspot Analytics
+// ---------------------------------------------------------------------------
+
+export const WardScorecardItemSchema = z.object({
+  key: z.string(),
+  jurisdictionCode: CivicJurisdictionCodeSchema,
+  jurisdictionName: z.string(),
+  wardNumber: z.number().int().optional(),
+  boroughRoman: z.string().optional(),
+  total: z.number().int().nonnegative(),
+  resolved: z.number().int().nonnegative(),
+  inProgress: z.number().int().nonnegative(),
+  unresolved: z.number().int().nonnegative(),
+  endorsements: z.number().int().nonnegative(),
+  avgResolutionHours: z.number().nullable(),
+  slaBreachedCount: z.number().int().nonnegative(),
+  centerLat: z.number(),
+  centerLng: z.number(),
+});
+export type WardScorecardItem = z.infer<typeof WardScorecardItemSchema>;
+
+export const DepartmentScorecardItemSchema = z.object({
+  departmentCode: KmcDepartmentCodeSchema,
+  departmentName: z.string(),
+  total: z.number().int().nonnegative(),
+  resolved: z.number().int().nonnegative(),
+  unresolved: z.number().int().nonnegative(),
+  avgResolutionHours: z.number().nullable(),
+  slaHours: z.number().int().positive(),
+});
+export type DepartmentScorecardItem = z.infer<typeof DepartmentScorecardItemSchema>;
+
+export const HotspotClusterSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  departmentCode: KmcDepartmentCodeSchema,
+  severity: SeveritySchema,
+  resolutionStatus: ResolutionStatusSchema,
+  latitude: z.number(),
+  longitude: z.number(),
+  wardNumber: z.number().int().optional(),
+  boroughRoman: z.string().optional(),
+  jurisdictionCode: CivicJurisdictionCodeSchema.optional(),
+  weight: z.number().nonnegative(),
+  endorsementCount: z.number().int().nonnegative(),
+});
+export type HotspotCluster = z.infer<typeof HotspotClusterSchema>;
+
+export const ScorecardsResponseSchema = z.object({
+  generatedAt: z.string(),
+  summary: z.object({
+    totalReports: z.number().int().nonnegative(),
+    resolvedReports: z.number().int().nonnegative(),
+    unresolvedReports: z.number().int().nonnegative(),
+    totalEndorsements: z.number().int().nonnegative(),
+    avgResolutionHours: z.number().nullable(),
+    slaBreachedCount: z.number().int().nonnegative(),
+  }),
+  wards: z.array(WardScorecardItemSchema),
+  departments: z.array(DepartmentScorecardItemSchema),
+  hotspots: z.array(HotspotClusterSchema),
+});
+export type ScorecardsResponse = z.infer<typeof ScorecardsResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// SLA Escalation & Voice-to-Grievance
+// ---------------------------------------------------------------------------
+
+export const SlaEscalationResponseSchema = z.object({
+  grievanceId: z.string(),
+  trackingNumber: z.string(),
+  escalationCount: z.number().int().nonnegative(),
+  lastEscalatedAt: z.string(),
+  emailAttempt: SubmissionAttemptSchema,
+  rtiDraftText: z.string(),
+  commissionerMailtoUrl: z.string(),
+});
+export type SlaEscalationResponse = z.infer<typeof SlaEscalationResponseSchema>;
+
+export const TranscribeVoiceRequestSchema = z.object({
+  audioBase64: z.string().min(20, 'Audio recording is required'),
+  mimeType: z.string().min(3).max(80).default('audio/webm'),
+  languageHint: z.enum(['auto', 'bn', 'hi', 'en']).default('auto'),
+});
+export type TranscribeVoiceRequest = z.infer<typeof TranscribeVoiceRequestSchema>;
+
+export const TranscribeVoiceResultSchema = z.object({
+  transcript: z.string(),
+  formalEnglishText: z.string(),
+  formalBengaliText: z.string().optional(),
+  detectedLanguage: z.string(),
+  provider: z.enum(['gemini', 'openai', 'heuristic']),
+});
+export type TranscribeVoiceResult = z.infer<typeof TranscribeVoiceResultSchema>;

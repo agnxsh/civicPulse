@@ -3,12 +3,16 @@ import {
   KMC_DEPARTMENTS,
   KOLKATA_CIVIC_CONTACTS,
   findBoroughByWard,
+  getSlaHoursForDepartment,
   resolveAuthorityEmails,
 } from './kolkataDirectory.js';
 import type {
   CivicJurisdictionCode,
   CreateGrievanceRequest,
+  KmcDepartmentCode,
   KmcPortalFormPayload,
+  ResolutionStatus,
+  Severity,
   UserProfile,
 } from './types.js';
 
@@ -25,7 +29,7 @@ export function buildKmcPortalPayload(
   const complainantName =
     input.reporterOverrideName?.trim() || user.displayName || 'Citizen Reporter';
   const contactNumber = input.reporterContactPhone || user.phone || 'Not Provided (Guest)';
-  const emailId = input.reporterContactEmail || user.email || 'anonymous-citizen@civicpulse.in';
+  const emailId = input.reporterContactEmail || user.email || 'anonymous-citizen@civicly.in';
 
   const landmark =
     input.location.landmark ||
@@ -115,7 +119,7 @@ export function buildFormalGrievanceEmail(
     '',
     'Respected Sir/Madam,',
     '',
-    'Please register the following civic grievance captured on-site via CivicPulse:',
+    'Please register the following civic grievance captured on-site via Civicly:',
     '',
     `Reference ID: ${trackingNumber}`,
     `Authority: ${jurisdiction.name}`,
@@ -142,7 +146,7 @@ export function buildFormalGrievanceEmail(
     'Photographic evidence captured at the site is attached to this email.',
     'Kindly initiate necessary inspection and remedial action at the earliest.',
     '',
-    'Submitted via CivicPulse',
+    'Submitted via Civicly',
   ].join('\n');
 
   const escapeHtml = (value: string) =>
@@ -245,4 +249,118 @@ export function buildKmcMailtoLink(
     ? `${email.text}\n\nOnline Photo Evidence: ${photoUrl}`
     : email.text;
   return `mailto:${email.to.join(',')}?subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(bodyWithPhoto)}`;
+}
+
+export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c);
+}
+
+export function computeSlaInfo(
+  createdAt: string,
+  departmentCode: KmcDepartmentCode,
+  severity: Severity,
+  resolutionStatus: ResolutionStatus = 'unresolved',
+): { slaHours: number; elapsedHours: number; slaBreached: boolean } {
+  const slaHours = getSlaHoursForDepartment(departmentCode, severity);
+  const createdMs = new Date(createdAt).getTime();
+  const elapsedHours = Number.isNaN(createdMs)
+    ? 0
+    : Math.max(0, Math.round((Date.now() - createdMs) / 3600000));
+  const slaBreached = resolutionStatus !== 'resolved' && elapsedHours > slaHours;
+  return { slaHours, elapsedHours, slaBreached };
+}
+
+export function buildSlaEscalationEmail(params: {
+  trackingNumber: string;
+  createdAt: string;
+  title: string;
+  severity: Severity;
+  endorsementCount: number;
+  elapsedHours: number;
+  slaHours: number;
+  payload: KmcPortalFormPayload;
+}): FormattedGrievanceEmail {
+  const jurisdictionCode: CivicJurisdictionCode = params.payload.jurisdictionCode ?? 'KMC';
+  const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+  const to = resolveAuthorityEmails(params.payload.departmentCode, params.payload.wardNo, jurisdictionCode);
+  const subject = `[SLA ESCALATION - ${params.elapsedHours}h OVERDUE] ${params.trackingNumber}: ${params.title}`;
+  const mapsUrl =
+    params.payload.latitude !== undefined && params.payload.longitude !== undefined
+      ? `https://www.google.com/maps?q=${params.payload.latitude},${params.payload.longitude}`
+      : 'Not available';
+
+  const text = [
+    `URGENT SLA ESCALATION REMINDER`,
+    `Reference Tracking ID: ${params.trackingNumber}`,
+    `Original Filing Date: ${new Date(params.createdAt).toLocaleString('en-IN')}`,
+    `Elapsed Time: ${params.elapsedHours} hours (Target SLA: ${params.slaHours} hours)`,
+    `Affected Citizens / Endorsements: ${params.endorsementCount}`,
+    ``,
+    `Respected Municipal Commissioner / Executive Engineer (${jurisdiction.shortName}),`,
+    ``,
+    `The civic grievance "${params.title}" (${params.payload.departmentName}, ${params.payload.complaintCategory}) in ${params.payload.borough}, Ward ${params.payload.wardNo} remains UNRESOLVED beyond the ${params.slaHours}-hour service-level target.`,
+    ``,
+    `Location: ${params.payload.premisesOrLandmark}`,
+    `Address: ${params.payload.communicationAddress}`,
+    `Google Maps: ${mapsUrl}`,
+    `Severity: ${params.severity.toUpperCase()}`,
+    ``,
+    `Description: ${params.payload.complaintDescription}`,
+    ``,
+    `Kindly prioritize immediate field inspection and update the status.`,
+  ].join('\n');
+
+  const html = `<div style="font-family:sans-serif;line-height:1.5">
+    <h2 style="color:#b91c1c">SLA Escalation Reminder (${params.trackingNumber})</h2>
+    <p><strong>Elapsed:</strong> ${params.elapsedHours}h (Target SLA: ${params.slaHours}h) &bull; <strong>Citizens Affected:</strong> ${params.endorsementCount}</p>
+    <p><strong>Issue:</strong> ${params.title}</p>
+    <p><strong>Department:</strong> ${params.payload.departmentName} (${params.payload.complaintCategory})</p>
+    <p><strong>Location:</strong> ${params.payload.premisesOrLandmark} &mdash; ${params.payload.communicationAddress}</p>
+    <p><strong>Maps:</strong> <a href="${mapsUrl}">${mapsUrl}</a></p>
+    <p>${params.payload.complaintDescription}</p>
+  </div>`;
+
+  return { to, subject, text, html };
+}
+
+export function buildRtiDraftText(params: {
+  trackingNumber: string;
+  createdAt: string;
+  title: string;
+  elapsedHours: number;
+  endorsementCount: number;
+  payload: KmcPortalFormPayload;
+}): string {
+  const jurisdictionCode: CivicJurisdictionCode = params.payload.jurisdictionCode ?? 'KMC';
+  const jurisdiction = CIVIC_JURISDICTIONS[jurisdictionCode];
+  return [
+    `APPLICATION UNDER RIGHT TO INFORMATION ACT, 2005 (SECTION 6(1))`,
+    ``,
+    `To,`,
+    `The State Public Information Officer (SPIO),`,
+    `${jurisdiction.name}`,
+    `${jurisdiction.officeAddress}`,
+    ``,
+    `Subject: Status, inspection log, and action taken on Civic Grievance ${params.trackingNumber}`,
+    ``,
+    `Sir/Madam,`,
+    `1. A formal civic grievance (${params.trackingNumber}) regarding "${params.title}" at ${params.payload.premisesOrLandmark} (Ward ${params.payload.wardNo}, ${params.payload.borough}) was submitted on ${new Date(params.createdAt).toLocaleDateString('en-IN')}.`,
+    `2. As of today, ${params.elapsedHours} hours have elapsed without resolution, affecting ${params.endorsementCount} local citizen(s).`,
+    ``,
+    `Kindly provide the following information under Section 6(1) of the RTI Act, 2005:`,
+    `a) Name and designation of the Junior/Executive Engineer assigned to inspect this grievance.`,
+    `b) Copies of any field inspection reports, work orders, or contractor estimates prepared for this location.`,
+    `c) Reasons for delay beyond the departmental citizen charter timeline and expected date of completion.`,
+    ``,
+    `Applicant Name: ${params.payload.complainantName}`,
+    `Contact: ${params.payload.emailId}`,
+  ].join('\n');
 }

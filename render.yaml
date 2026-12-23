@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: civicpulse-kolkata-api
+    name: civicly-kolkata-api
     runtime: docker
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .
@@ -34,6 +34,6 @@ services:
       - key: SMTP_PASS
         sync: false
       - key: SMTP_FROM
-        value: "CivicPulse Kolkata <reports@torsionlabs.in>"
+        value: "Civicly Kolkata <reports@torsionlabs.in>"
       - key: SMTP_FALLBACK_OVERRIDE_TO
         sync: false

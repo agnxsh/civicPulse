@@ -2,7 +2,7 @@ import type {
   CreateGrievanceRequest,
   ModerationCategory,
   ModerationDecision,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AppConfig } from '../config.js';
 
 interface LexicalRule {
@@ -139,7 +139,7 @@ const VALID_CATEGORIES = new Set<ModerationCategory>([
   'unverified_media',
 ]);
 
-const MODERATION_SYSTEM_PROMPT = `You are a STRICT Trust & Safety moderator for CivicPulse, a public civic grievance feed for Greater Kolkata.
+const MODERATION_SYSTEM_PROMPT = `You are a STRICT Trust & Safety moderator for Civicly, a public civic grievance feed for Greater Kolkata.
 Your job is to inspect BOTH the uploaded photograph AND every text field (title, description, reporter name, street address/landmark, note) with STRICT ZERO-TOLERANCE BOUNDARIES before allowing anything to appear on the public feed.
 
 REJECT ("safe": false) if ANY of the following is present in the image OR the text (including Hindi, Bengali, Hinglish, Banglish, slang, memes, graffiti, or text inside the photo):
@@ -217,7 +217,7 @@ export class ContentModerationService {
         status: 'rejected',
         feedVisible: false,
         categories: Array.from(matchedCategories),
-        reason: `Blocked by CivicPulse safety policy: detected ${labels}.`,
+        reason: `Blocked by Civicly safety policy: detected ${labels}.`,
         checkedAt: now,
         provider: 'lexical',
       };
@@ -399,7 +399,7 @@ export class ContentModerationService {
             feedVisible: false,
             categories: ['offensive_harassment', 'sexual_content', 'hate_speech'],
             reason:
-              'Blocked by strict safety filter: the photo or text violates CivicPulse guidelines against offensive, hateful, or sexualized content.',
+              'Blocked by strict safety filter: the photo or text violates Civicly guidelines against offensive, hateful, or sexualized content.',
             checkedAt: now,
             provider: 'gemini',
           };
@@ -494,7 +494,7 @@ export class ContentModerationService {
       categories: categories.length > 0 ? categories : ['offensive_harassment'],
       reason:
         parsed.reason?.trim() ||
-        'Blocked by CivicPulse safety policy: offensive, hateful, or sexualized content is strictly prohibited.',
+        'Blocked by Civicly safety policy: offensive, hateful, or sexualized content is strictly prohibited.',
       checkedAt,
       provider,
     };

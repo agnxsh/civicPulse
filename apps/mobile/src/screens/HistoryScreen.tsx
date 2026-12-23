@@ -1,6 +1,6 @@
 import React from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { GrievanceRecord } from '@civicpulse/shared';
+import type { GrievanceRecord } from '@civicly/shared';
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -60,17 +60,17 @@ export function HistoryScreen({ items }: HistoryScreenProps) {
 const styles = StyleSheet.create({
   container: { padding: 14, gap: 12 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 8 },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   emptyBody: { fontSize: 11, color: '#a1a1aa', textAlign: 'center', fontFamily: MONO },
   card: {
     backgroundColor: '#0a0a0e',
     padding: 14,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     gap: 4,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ref: { fontSize: 12, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  ref: { fontSize: 12, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   badge: {
     fontSize: 9,
     fontWeight: '800',
@@ -84,17 +84,17 @@ const styles = StyleSheet.create({
     fontFamily: MONO,
   },
   title: { fontSize: 14, fontWeight: '700', color: '#ffffff', marginTop: 3, fontFamily: MONO },
-  street: { fontSize: 11, color: '#fbbf24', fontFamily: MONO },
+  street: { fontSize: 11, color: '#34d399', fontFamily: MONO },
   meta: { fontSize: 10, color: '#a1a1aa', fontFamily: MONO },
   waBtn: {
     marginTop: 8,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: '#10b981',
     backgroundColor: '#000000',
     paddingVertical: 9,
     alignItems: 'center',
   },
-  waBtnText: { fontSize: 11, fontWeight: '800', color: '#fbbf24', fontFamily: MONO },
+  waBtnText: { fontSize: 11, fontWeight: '800', color: '#34d399', fontFamily: MONO },
   mailBtn: {
     marginTop: 4,
     borderWidth: 1,

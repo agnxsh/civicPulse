@@ -1,13 +1,13 @@
 {
-  "name": "CivicPulse Kolkata",
-  "short_name": "CivicPulse",
-  "description": "Snap civic issues in Kolkata, auto-generate KMC grievance reports, and share CivicPulse banners on WhatsApp & Instagram.",
+  "name": "Civicly Kolkata",
+  "short_name": "Civicly",
+  "description": "Snap civic issues in Kolkata, auto-generate KMC grievance reports, and share Civicly banners on WhatsApp & Instagram.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#050507",
-  "theme_color": "#050507",
+  "background_color": "#0e1210",
+  "theme_color": "#10b981",
   "icons": [
     {
       "src": "/icon-192.png?v=2",

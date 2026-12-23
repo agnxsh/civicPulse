@@ -571,3 +571,26 @@ export function resolveAuthorityEmails(
 
   return Array.from(emails);
 }
+
+export const DEPARTMENT_SLA_HOURS: Record<KmcDepartmentCode, number> = {
+  POWER: 24,
+  WATER: 48,
+  SWM: 48,
+  DRAINAGE: 72,
+  LIGHTING: 72,
+  HEALTH: 72,
+  TRAFFIC: 72,
+  PARKS: 96,
+  ROADS: 120,
+  BUILDING: 168,
+};
+
+export function getSlaHoursForDepartment(
+  departmentCode: KmcDepartmentCode,
+  severity?: 'low' | 'medium' | 'high' | 'critical',
+): number {
+  const base = DEPARTMENT_SLA_HOURS[departmentCode] ?? 72;
+  if (severity === 'critical') return Math.min(base, 24);
+  if (severity === 'high') return Math.min(base, 72);
+  return base;
+}

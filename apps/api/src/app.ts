@@ -9,6 +9,7 @@ import { AuthService } from './services/authService.js';
 import { ContentModerationService } from './services/contentModerationService.js';
 import { GrievanceSubmissionPipeline } from './services/submission/submissionPipeline.js';
 import { VisionReportService } from './services/visionReportService.js';
+import { VoiceTranscriptionService } from './services/voiceTranscriptionService.js';
 import { JsonStore } from './store/jsonStore.js';
 
 export async function buildApp(overrideConfig?: Partial<AppConfig>) {
@@ -31,18 +32,27 @@ export async function buildApp(overrideConfig?: Partial<AppConfig>) {
   const authService = new AuthService(config, store);
   const moderationService = new ContentModerationService(config);
   const visionService = new VisionReportService(config);
+  const voiceService = new VoiceTranscriptionService(config);
   const pipeline = new GrievanceSubmissionPipeline(config);
 
   app.get('/health', async () => ({
     ok: true,
-    service: 'civicpulse-api',
+    service: 'civicly-api',
     submissionMode: config.submissionMode,
     aiProvider: config.aiProvider,
   }));
 
   await registerAuthRoutes(app, authService, moderationService);
-  await registerReportRoutes(app, visionService, moderationService);
-  await registerGrievanceRoutes(app, config, authService, pipeline, store, moderationService);
+  await registerReportRoutes(app, visionService, moderationService, voiceService, store);
+  await registerGrievanceRoutes(
+    app,
+    config,
+    authService,
+    pipeline,
+    store,
+    moderationService,
+    visionService,
+  );
 
   return app;
 }

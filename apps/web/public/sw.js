@@ -1,4 +1,4 @@
-const CACHE_NAME = 'civicpulse-pwa-v2';
+const CACHE_NAME = 'civicly-pwa-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

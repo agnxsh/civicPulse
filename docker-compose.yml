@@ -1,7 +1,7 @@
 services:
   mailpit:
     image: axllent/mailpit:latest
-    container_name: civicpulse-mailpit
+    container_name: civicly-mailpit
     ports:
       - "1025:1025" # SMTP
       - "8025:8025" # Web UI to inspect fallback civic grievance emails
@@ -9,11 +9,11 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    container_name: civicpulse-postgres
+    container_name: civicly-postgres
     environment:
-      POSTGRES_USER: civicpulse
-      POSTGRES_PASSWORD: civicpulse_dev_password
-      POSTGRES_DB: civicpulse
+      POSTGRES_USER: civicly
+      POSTGRES_PASSWORD: civicly_dev_password
+      POSTGRES_DB: civicly
     ports:
       - "5432:5432"
     volumes:

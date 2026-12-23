@@ -1,4 +1,4 @@
-import type { KmcPortalFormPayload, SubmissionAttempt } from '@civicpulse/shared';
+import type { KmcPortalFormPayload, SubmissionAttempt } from '@civicly/shared';
 import type { AppConfig } from '../../config.js';
 
 export interface PortalSubmitContext {

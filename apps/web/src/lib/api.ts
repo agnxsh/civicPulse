@@ -1,6 +1,6 @@
-import { CivicPulseClient, type AuthSession } from '@civicpulse/shared';
+import { CiviclyClient, type AuthSession } from '@civicly/shared';
 
-const SESSION_STORAGE_KEY = 'civicpulse_kolkata_session_v1';
+const SESSION_STORAGE_KEY = 'civicly_kolkata_session_v1';
 
 export function getStoredSession(): AuthSession | null {
   if (typeof window === 'undefined') return null;
@@ -35,7 +35,7 @@ function resolveWebApiBaseUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? 'http://127.0.0.1:4000';
 }
 
-export const apiClient = new CivicPulseClient({
+export const apiClient = new CiviclyClient({
   baseUrl: resolveWebApiBaseUrl(),
   getToken: () => getStoredSession()?.token ?? null,
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findBoroughByWard, type KmcBoroughInfo } from '@civicpulse/shared';
+import { findBoroughByWard, type KmcBoroughInfo } from '@civicly/shared';
 
 interface KmcWardPolygonEntry {
   ward: number;

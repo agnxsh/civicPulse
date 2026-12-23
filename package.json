@@ -1,5 +1,5 @@
 {
-  "name": "civicpulse-monorepo",
+  "name": "civicly-monorepo",
   "private": true,
   "author": "Agnish Ghosh",
   "license": "MIT OR Apache-2.0",
@@ -10,9 +10,9 @@
   },
   "scripts": {
     "dev": "turbo run dev --parallel",
-    "dev:api": "pnpm --filter @civicpulse/api dev",
-    "dev:web": "pnpm --filter @civicpulse/web dev",
-    "dev:mobile": "pnpm --filter @civicpulse/mobile start",
+    "dev:api": "pnpm --filter @civicly/api dev",
+    "dev:web": "pnpm --filter @civicly/web dev",
+    "dev:mobile": "pnpm --filter @civicly/mobile start",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

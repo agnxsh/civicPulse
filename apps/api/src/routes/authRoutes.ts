@@ -6,7 +6,7 @@ import {
   OtpRequestSchema,
   OtpVerifySchema,
   generateFictitiousKolkataName,
-} from '@civicpulse/shared';
+} from '@civicly/shared';
 import type { AuthService } from '../services/authService.js';
 import type { ContentModerationService } from '../services/contentModerationService.js';
 
@@ -32,7 +32,7 @@ export async function registerAuthRoutes(
       const nameCheck = moderationService.checkText([parsed.data.fictitiousName]);
       if (nameCheck.status === 'rejected') {
         return reply.status(422).send({
-          error: nameCheck.reason || 'Display name violates CivicPulse community safety guidelines.',
+          error: nameCheck.reason || 'Display name violates Civicly community safety guidelines.',
           moderation: nameCheck,
         });
       }
@@ -63,7 +63,7 @@ export async function registerAuthRoutes(
       const nameCheck = moderationService.checkText([parsed.data.displayName]);
       if (nameCheck.status === 'rejected') {
         return reply.status(422).send({
-          error: nameCheck.reason || 'Display name violates CivicPulse community safety guidelines.',
+          error: nameCheck.reason || 'Display name violates Civicly community safety guidelines.',
           moderation: nameCheck,
         });
       }
